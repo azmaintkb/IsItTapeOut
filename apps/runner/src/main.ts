@@ -23,12 +23,19 @@ dotenv.config({ path: path.join(root, '.env') });
 const dataDir = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(root, 'data');
 const tapeIndex = tapeIndexSeed.records as TapeIndexSite[];
 
-export function selectServices(env: NodeJS.ProcessEnv): { dryRun: boolean; telegram: boolean; x: boolean } {
+/** Dry unless the operator explicitly opts in with 0 or false. A plain restart cannot post. */
+export function isXDryRun(env: NodeJS.ProcessEnv): boolean {
+  const raw = env.X_DRY_RUN?.trim().toLowerCase();
+  return raw !== '0' && raw !== 'false';
+}
+
+export function selectServices(env: NodeJS.ProcessEnv): { dryRun: boolean; telegram: boolean; x: boolean; xDryRun: boolean } {
   const dryRun = env.DRY_RUN === '1';
   return {
     dryRun,
     telegram: Boolean(env.TELEGRAM_BOT_TOKEN?.trim()) && !dryRun,
     x: hasXCredentials(env) && !dryRun,
+    xDryRun: isXDryRun(env),
   };
 }
 
@@ -51,6 +58,7 @@ export async function boot(opts: {
     log('Telegram skipped: TELEGRAM_BOT_TOKEN is empty');
   }
   if (mode.x) {
+    log(mode.xDryRun ? 'X mode: dry-run' : 'X mode: live');
     tasks.push(opts.startX());
   } else if (mode.dryRun && hasXCredentials(opts.env)) {
     log('X skipped because DRY_RUN=1');
@@ -158,8 +166,9 @@ async function repl(): Promise<void> {
 }
 
 async function runX(): Promise<void> {
+  const xDryRun = isXDryRun(process.env);
   const creds = credentialsFromEnv(process.env, dataDir);
-  const created = await createXClient(creds);
+  const created = await createXClient(creds, { dryRun: xDryRun });
   const stateFile = path.join(dataDir, 'x-state.json');
   const state = loadXState(stateFile);
   const interval = Number(process.env.X_POLL_INTERVAL_MS ?? DEFAULT_POLL_INTERVAL_MS);
@@ -167,7 +176,7 @@ async function runX(): Promise<void> {
   const dailySpendCapUsd = Number(process.env.X_DAILY_SPEND_CAP_USD ?? DEFAULT_DAILY_CAP_USD);
   const username = process.env.X_BOT_USERNAME || created.username;
   console.log(
-    `X poller started for user ${created.botUserId}; every ${interval}ms; links ${includeLinks ? 'on ($0.20/post)' : 'off'}; daily cap $${dailySpendCapUsd}`,
+    `X poller started in ${xDryRun ? 'dry-run' : 'live'} mode for user ${created.botUserId}; every ${interval}ms; links ${includeLinks ? 'on ($0.20/post)' : 'off'}; daily cap $${dailySpendCapUsd}`,
   );
   while (true) {
     try {
@@ -178,7 +187,7 @@ async function runX(): Promise<void> {
         tapeIndex,
         botUserId: created.botUserId,
         botUsername: username,
-        dryRun: false,
+        dryRun: xDryRun,
         includeLinks,
         dailySpendCapUsd: Number.isFinite(dailySpendCapUsd) ? dailySpendCapUsd : DEFAULT_DAILY_CAP_USD,
         log: (line) => console.log(line),

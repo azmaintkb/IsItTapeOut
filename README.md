@@ -52,7 +52,7 @@ cp .env.example .env
 pnpm dev
 ```
 
-`pnpm demo` prints sample verdicts and exits. `pnpm dev` builds and starts the bots. With no tokens, or with `DRY_RUN=1`, it does not call Telegram or X. It prints one dry-run X reply, then reads lines from the terminal (`/verify`, `/official`, `/help`, `/lang zh`, `/quit`).
+`pnpm demo` prints sample verdicts and exits. `pnpm dev` builds and starts the bots. With no tokens, or with `DRY_RUN=1`, it does not call Telegram or X. It prints one dry-run X reply, then reads lines from the terminal (`/verify`, `/official`, `/help`, `/lang zh`, `/quit`). `X_DRY_RUN` is separate: leave it unset and the X poller still runs, but it only logs replies.
 
 ## Telegram
 
@@ -92,8 +92,8 @@ Apps created on or after 1 December 2026 cannot use OAuth 1.0a user keys. Those 
 The app has to belong to the bot account. Owned reads of `GET /2/users/:id/mentions` are priced that way; a reply is posted only with the bot's user token.
 6. The poller runs every 2 minutes (`X_POLL_INTERVAL_MS`, default `120000`). It loads mentions newer than `since_id`, and it replies only when the author of that post @mentioned the bot. X rejects other programmatic replies. URLs and @handles are still read from the summoning post and the post it replies to. Already-answered ids are skipped. State is `DATA_DIR/x-state.json`. On HTTP 429 it sleeps until the rate-limit reset.
 7. Replies do **not** contain URLs unless `X_INCLUDE_LINKS=1`. A source is cited as plain text with the dots broken, for example `Source: tapeout . link Official list`, so X does not linkify it. Telegram replies still include the real link.
-8. `X_DAILY_SPEND_CAP_USD` defaults to `1`. The poller adds $0.001 for each mention it reads and $0.010 for each link-free reply ($0.20 if links are on). At the cap it stops reading and posting until the next UTC day. Spend is kept in the same state file.
-9. `DRY_RUN=1` logs the reply and the estimated price and does not post, even if credentials are present.
+8. `X_DAILY_SPEND_CAP_USD` defaults to `1`. The poller adds $0.001 for each mention it reads and $0.010 for each link-free reply ($0.20 if links are on). At the cap it stops reading and posting until the next UTC day. Spend is kept in the same state file. A dry-run poll still counts the read, because X charges for it, and does not add the reply.
+9. `X_DRY_RUN` defaults to on. Unset, `1`, and `true` are dry-run. Only `0` or `false` posts. In dry-run the poller still authenticates, resolves `GET /2/users/me` when the id or username is empty, polls mentions, and composes the reply. It logs `dry-run reply to <tweet id>: <text>` and does not call `POST /2/tweets`. Startup logs `X mode: dry-run` or `X mode: live`. `since_id` still advances, so a mention logged in dry-run is not posted later. Telegram ignores `X_DRY_RUN`. `DRY_RUN=1` is unchanged: it skips Telegram and the X poller and opens the local terminal.
 
 ### What X costs
 
@@ -196,13 +196,13 @@ The JSON bundle is unsigned unless you opt in. `registry/SIGNING.md` covers the 
 
 ```bash
 cp .env.example .env
-# fill in tokens, set DRY_RUN=0
+# fill in tokens, set DRY_RUN=0, and set X_DRY_RUN=0 only when X should post
 docker compose up -d --build
 ```
 
 The container runs `node apps/runner/dist/main.js` as a non-root user. Registry state and bot state sit in the `tapeverify-data` volume at `/data`. The process opens no inbound port.
 
-To smoke-test the image without posting, set `DRY_RUN=1` in `.env`. It will drop into the terminal reader, which is awkward under compose; use `pnpm demo` on the host for that, and use compose for the live tokens.
+To run Telegram live while X only logs replies, set `DRY_RUN=0` and leave `X_DRY_RUN` unset or set it to `1`. The process logs `X mode: dry-run`. Set `X_DRY_RUN=0` when those replies should be posted. `DRY_RUN=1` still skips both and drops into the terminal reader, which is awkward under compose; use `pnpm demo` on the host for that.
 
 ## Credentials to go live
 
@@ -222,7 +222,8 @@ Takib needs to put these in `.env` (or the host's secret store). Do not commit t
 | `X_BEARER_TOKEN` | no | App-only read token. Not used for OAuth 2.0 user-context calls |
 | `X_BOT_USER_ID` | no | Filled from `GET /2/users/me` when empty |
 | `X_BOT_USERNAME` | no | Filled from `users/me` when empty |
-| `DRY_RUN` | no | `1` logs replies and does not connect |
+| `DRY_RUN` | no | `1` skips Telegram and the X poller and opens the local terminal |
+| `X_DRY_RUN` | no | Defaults to dry-run. `0` or `false` is the only way to post on X. Telegram is unaffected |
 | `DATA_DIR` | no | Defaults to `./data` |
 | `X_POLL_INTERVAL_MS` | no | Defaults to 120000 (2 minutes) |
 | `X_INCLUDE_LINKS` | no | `1` puts real URLs in X replies. Each of those posts costs $0.20. Default is off |

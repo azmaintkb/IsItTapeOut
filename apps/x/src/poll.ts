@@ -59,13 +59,13 @@ export async function pollOnce(opts: PollOptions): Promise<PollSummary> {
   const includeLinks = opts.includeLinks === true;
   rollSpend(opts.state, now());
   const spent = () => opts.state.spentUsd ?? 0;
-  if (!opts.dryRun && spent() >= cap) {
+  if (spent() >= cap) {
     log(`X daily cap reached ($${spent().toFixed(3)} of $${cap.toFixed(2)}). Not reading or posting until the next UTC day.`);
     return { replied: 0, skipped: 0, paused: true, spentUsd: spent() };
   }
 
   const mentions = await opts.client.listMentions(opts.state.sinceId);
-  if (!opts.dryRun && mentions.length > 0) {
+  if (mentions.length > 0) {
     opts.state.spentUsd = spent() + mentions.length * MENTION_READ_USD;
     opts.persist?.(opts.state);
   }

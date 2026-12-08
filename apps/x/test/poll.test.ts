@@ -73,6 +73,28 @@ describe('pollOnce', () => {
     expect(logs).toHaveLength(1);
   });
 
+  it('charges mention reads in dry-run and logs the reply instead of posting', async () => {
+    const api = client([mention], () => {
+      throw new Error('should not post');
+    });
+    const state = emptyXState();
+    const logs: string[] = [];
+    const result = await pollOnce({
+      client: api,
+      state,
+      registry,
+      botUserId: '1',
+      botUsername: 'TapeVerify',
+      dryRun: true,
+      log: (line) => logs.push(line),
+    });
+    expect(result.replied).toBe(1);
+    expect(api.replies).toEqual([]);
+    expect(logs[0]).toMatch(/^dry-run reply to 200:/);
+    expect(state.spentUsd).toBeCloseTo(0.001, 5);
+    expect(state.sinceId).toBe('200');
+  });
+
   it('posts one reply under the limit when not in dry-run', async () => {
     const api = client([mention], () => undefined);
     api.listMentions = async () => [

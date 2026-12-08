@@ -177,7 +177,10 @@ async function createOAuth2Client(
   return username ? { client, botUserId, username } : { client, botUserId };
 }
 
-async function createOAuth1Client(creds: XCredentials): Promise<{ client: XClient; botUserId: string; username?: string }> {
+async function createOAuth1Client(
+  creds: XCredentials,
+  opts?: XClientOptions,
+): Promise<{ client: XClient; botUserId: string; username?: string }> {
   const user = new TwitterApi({
     appKey: creds.apiKey,
     appSecret: creds.apiSecret,
@@ -205,6 +208,7 @@ async function createOAuth1Client(creds: XCredentials): Promise<{ client: XClien
       }
     },
     async reply(tweetId: string, text: string) {
+      if (opts?.dryRun) return;
       try {
         await user.v2.reply(text, tweetId);
       } catch (error) {
@@ -221,5 +225,5 @@ export async function createXClient(
   opts?: XClientOptions,
 ): Promise<{ client: XClient; botUserId: string; username?: string }> {
   if (creds.mode === 'oauth2') return createOAuth2Client(creds, opts);
-  return createOAuth1Client(creds);
+  return createOAuth1Client(creds, opts);
 }
