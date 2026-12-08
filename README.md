@@ -1,8 +1,41 @@
-# TapeVerify
+# Is It TapeOut
 
-TapeVerify tells the TapeOut / BEM community (BNB Smart Chain and X Layer) whether a website, an X account, or a contract is **official**, a known **community** project, or **unrelated**. A lookalike warning is added when an unrelated name imitates an official one.
+**Is It TapeOut** is a scam checker for the TapeOut ecosystem. Send it a website, an X handle, or a contract address, and it tells you whether that thing is **Official**, a known **Community** project, or **unrelated**. It also raises a **Lookalike** warning when an unrelated name imitates an official one (`tapeout.com`, `tape0ut.net`, `@TapeOutWorId`).
 
-It runs as one bot on Telegram and one bot on X. Both use the same registry and the same wording.
+It runs as one bot on X and one on Telegram. Both use the same registry and the same wording.
+
+- X: [@IsItTapeOut](https://x.com/IsItTapeOut)
+- Telegram: [t.me/IsItTapeOutBot](https://t.me/IsItTapeOutBot)
+
+The code and workspace packages are named `tapeverify`. That is the project's earlier name.
+
+> A reply from this bot is a lookup in a public list, not a guarantee. "Unrelated" means the name is not in the registry. It is not, by itself, a verdict that something is a scam. Always open the source link in the reply.
+
+## Using it
+
+### On X
+
+Tag **@IsItTapeOut** in a post that contains the thing to check, or reply to a post with the link, handle, or contract in it and tag the bot:
+
+```
+@IsItTapeOut is tapeout.net legit?
+@IsItTapeOut @SomeHandle
+@IsItTapeOut 0x5ce033B2bFCa3Af30b3e8C8457DeaF776A8b695a
+```
+
+The bot answers only when it is mentioned. If the mention itself names something to check, that is what it checks. Otherwise it checks the post being replied to. Replies stay under 280 characters and cite their source as plain text with the dots broken (for example `x[.]com/...`), because X charges more for a post that contains a link. Authors that are new and empty (younger than 7 days and under 1 follower by default), muted authors, and repeat targets are skipped.
+
+### On Telegram
+
+Open [t.me/IsItTapeOutBot](https://t.me/IsItTapeOutBot), or add it to a group.
+
+| Command | What it does |
+| --- | --- |
+| `/verify <thing>` (alias `/check`) | Checks a link, handle, contract, or `tape://` address. You can also reply to a message with `/verify`. |
+| `/official` | Lists the official sources. |
+| `/lang en` or `/lang zh` | Pins the reply language. A message with Chinese characters is answered in Simplified Chinese until a language is pinned. |
+| `/autocheck on` / `off` (group admins) | In a group, the bot replies on its own only when a message contains an unrelated lookalike or a known scam. Off by default. Needs privacy mode off in BotFather. |
+| `/help` | Shows help. |
 
 ## Verdicts
 
@@ -195,6 +228,16 @@ Community rows that were checked against a live page or the [ecosystem map](http
 
 The JSON bundle is unsigned unless you opt in. `registry/SIGNING.md` covers the Ed25519 key, `pnpm --filter @tapeverify/registry sign`, and `REGISTRY_PUBLIC_KEY_FILE` to refuse a tampered bundle on startup. Signing shows who published the file. It does not make a row true. The source URL does that.
 
+## Suggesting registry additions
+
+The registry is the whole point, and it is open to everyone. To suggest a change:
+
+1. Open an **issue** with the name, the type (`domain`, `x_handle`, or `contract`), the value, and a public `https` source that shows who runs it. Or open a **pull request** that edits the YAML directly.
+2. For a PR, add a row to `registry/community.yaml` (or `registry/known-scams.yaml` for a confirmed scam with evidence), in the shape shown above. Keep `category` matching the file.
+3. Run `pnpm test`. It rebuilds `registry/src/generated/registry.json` and checks the rules. Commit the regenerated JSON with the YAML.
+4. **Official rows are not accepted from the community.** A row goes in `registry/official.yaml` only when TapeOut itself says so: the official sources are `tapeout.net`, `tapecode.ai`, and the `@TapeOutWorld` X account. Cite the TapeOutWorld post or a page on one of those sites as `source_url`. A third-party directory, including `tapeout.link`, is a community source.
+5. Not sure yet? Add the row with `verified: false`. Replies then show it as unverified.
+
 ## Deploy
 
 ```bash
@@ -239,3 +282,7 @@ Takib needs to put these in `.env` (or the host's secret store). Do not commit t
 | `REGISTRY_PUBLIC_KEY_FILE` | no | Only to refuse an unsigned or bad bundle at startup |
 
 X also needs a developer app whose plan can read mentions and post tweets. New apps use OAuth 2.0 user tokens with `offline.access`. Apps created before 1 December 2026 can use OAuth 1.0a read and write instead. Telegram needs privacy mode off only if group auto-check should see every link.
+
+## License
+
+[MIT](LICENSE).
