@@ -76,6 +76,42 @@ function resolveInitialStore(config: OAuth2Config): OAuth2Store {
   };
 }
 
+export class OAuth2RefreshError extends Error {
+  readonly code: string;
+
+  constructor(status: number, code: string, description: string) {
+    const detail = [code, description].filter(Boolean).join(': ');
+    super(detail ? `X OAuth2 token refresh failed (HTTP ${status}): ${detail}` : `X OAuth2 token refresh failed (HTTP ${status})`);
+    this.name = 'OAuth2RefreshError';
+    this.code = code;
+  }
+}
+
+export function refreshNeedsReauth(error: unknown): boolean {
+  return error instanceof OAuth2RefreshError && (error.code === 'invalid_client' || error.code === 'invalid_grant');
+}
+
+function redact(text: string, secrets: string[]): string {
+  let out = text;
+  for (const secret of secrets) {
+    if (secret.length >= 4) out = out.split(secret).join('[redacted]');
+  }
+  return out.slice(0, 300);
+}
+
+async function refreshError(response: Response, secrets: string[]): Promise<OAuth2RefreshError> {
+  let code = '';
+  let description = '';
+  try {
+    const body = (await response.json()) as { error?: unknown; error_description?: unknown };
+    if (typeof body.error === 'string') code = body.error;
+    if (typeof body.error_description === 'string') description = body.error_description;
+  } catch {
+    // A non-JSON body has no error fields to surface.
+  }
+  return new OAuth2RefreshError(response.status, redact(code, secrets), redact(description, secrets));
+}
+
 export class OAuth2Session {
   private accessToken: string;
   private refreshToken: string;
@@ -98,7 +134,9 @@ export class OAuth2Session {
 
   needsRefresh(): boolean {
     if (!this.refreshToken) return false;
-    if (!this.accessToken || !this.expiresAt) return true;
+    if (!this.accessToken) return true;
+    // Unknown expiry: send the access token we already have. Refresh only after a 401.
+    if (!this.expiresAt) return false;
     return this.expiresAt <= this.now() + OAUTH2_REFRESH_SKEW_MS;
   }
 
@@ -156,7 +194,9 @@ export class OAuth2Session {
       const reset = Number(response.headers.get('x-rate-limit-reset'));
       throw new RateLimitError(Number.isFinite(reset) && reset > 0 ? reset * 1000 : this.now() + 60_000);
     }
-    if (!response.ok) throw new Error(`X OAuth2 token refresh failed (HTTP ${response.status})`);
+    if (!response.ok) {
+      throw await refreshError(response, [this.accessToken, this.refreshToken, this.config.clientSecret ?? '']);
+    }
     const parsed = (await response.json()) as { access_token?: unknown; refresh_token?: unknown; expires_in?: unknown };
     if (typeof parsed.access_token !== 'string' || !parsed.access_token) {
       throw new Error('X OAuth2 token refresh returned no access token');

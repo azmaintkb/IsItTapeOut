@@ -14,7 +14,7 @@ import {
 } from '@tapeverify/engine';
 import { registry, tapeIndexSeed, verifyBytes } from '@tapeverify/registry';
 import { createBot, fileStore } from '@tapeverify/telegram';
-import { createXClient, credentialsFromEnv, DEFAULT_DAILY_CAP_USD, DEFAULT_POLL_INTERVAL_MS, emptyXState, ensureOAuth2Fresh, hasXCredentials, loadXState, pollOnce, RateLimitError, saveXState, usesOAuth2 } from '@tapeverify/x';
+import { createXClient, credentialsFromEnv, DEFAULT_DAILY_CAP_USD, DEFAULT_POLL_INTERVAL_MS, emptyXState, ensureOAuth2Fresh, hasXCredentials, loadXState, pollOnce, RateLimitError, refreshNeedsReauth, saveXState, usesOAuth2 } from '@tapeverify/x';
 import dotenv from 'dotenv';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -59,7 +59,11 @@ export async function boot(opts: {
   }
   if (mode.x) {
     log(mode.xDryRun ? 'X mode: dry-run' : 'X mode: live');
-    tasks.push(opts.startX());
+    tasks.push(
+      opts.startX().catch((error: unknown) => {
+        log(`X stopped: ${errorText(error)}`);
+      }),
+    );
   } else if (mode.dryRun && hasXCredentials(opts.env)) {
     log('X skipped because DRY_RUN=1');
   } else {
@@ -70,6 +74,44 @@ export async function boot(opts: {
     return;
   }
   await Promise.all(tasks);
+}
+
+const X_BACKOFF_MS = [60_000, 5 * 60_000, 15 * 60_000, 60 * 60_000];
+
+export function xBackoffMs(failure: number): number {
+  const index = Math.min(Math.max(0, failure), X_BACKOFF_MS.length - 1);
+  return X_BACKOFF_MS[index] ?? 60 * 60_000;
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : 'unknown error';
+}
+
+/** Run X forever. A failure waits 1m, 5m, 15m, then at most 1h. A dead refresh token stops X only. */
+export async function superviseX(
+  run: (reportHealthy: () => void) => Promise<void>,
+  opts: { sleep: (ms: number) => Promise<void>; log: (line: string) => void },
+): Promise<void> {
+  let failure = 0;
+  while (true) {
+    try {
+      await run(() => {
+        failure = 0;
+      });
+      return;
+    } catch (error) {
+      const message = errorText(error);
+      if (refreshNeedsReauth(error)) {
+        opts.log('X disabled: re-auth needed');
+        opts.log(message);
+        return;
+      }
+      const wait = xBackoffMs(failure);
+      failure += 1;
+      opts.log(`X error: ${message}. Retrying in ${Math.round(wait / 1000)}s`);
+      await opts.sleep(wait);
+    }
+  }
 }
 
 function sleep(ms: number): Promise<void> {
@@ -166,9 +208,17 @@ async function repl(): Promise<void> {
 }
 
 async function runX(): Promise<void> {
+  await superviseX((reportHealthy) => runXSession(reportHealthy), {
+    sleep,
+    log: (line) => console.error(line),
+  });
+}
+
+async function runXSession(reportHealthy: () => void): Promise<void> {
   const xDryRun = isXDryRun(process.env);
   const creds = credentialsFromEnv(process.env, dataDir);
   const created = await createXClient(creds, { dryRun: xDryRun });
+  reportHealthy();
   const stateFile = path.join(dataDir, 'x-state.json');
   const state = loadXState(stateFile);
   const interval = Number(process.env.X_POLL_INTERVAL_MS ?? DEFAULT_POLL_INTERVAL_MS);
@@ -193,6 +243,7 @@ async function runX(): Promise<void> {
         log: (line) => console.log(line),
         persist: (next) => saveXState(stateFile, next),
       });
+      reportHealthy();
       if (summary.paused) console.log(`X posting paused; spent $${summary.spentUsd.toFixed(3)} today`);
       else if (summary.replied > 0) console.log(`X poll replied ${summary.replied}, skipped ${summary.skipped}`);
       await sleep(Number.isFinite(interval) && interval >= 15_000 ? interval : DEFAULT_POLL_INTERVAL_MS);
@@ -203,9 +254,7 @@ async function runX(): Promise<void> {
         await sleep(wait);
         continue;
       }
-      const message = error instanceof Error ? error.message : String(error);
-      console.error(`X poll error: ${message}`);
-      await sleep(Number.isFinite(interval) && interval >= 15_000 ? interval : DEFAULT_POLL_INTERVAL_MS);
+      throw error;
     }
   }
 }

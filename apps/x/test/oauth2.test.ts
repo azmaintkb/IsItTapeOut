@@ -164,6 +164,62 @@ describe('OAuth 2.0 user token', () => {
     expect(readFileSync(oauth2FilePath(dataDir), 'utf8')).not.toContain('secret');
   });
 
+  it('uses an access token with unknown expiry and does not spend the refresh token', async () => {
+    const dataDir = tempDir();
+    let tokenCalls = 0;
+    const fetchImpl: typeof fetch = async (url, init) => {
+      if (String(url).includes('/oauth2/token')) {
+        tokenCalls += 1;
+        return json({ error: 'invalid_grant' }, 401);
+      }
+      expect(header(init, 'authorization')).toBe('Bearer keep-me');
+      return json({ data: { id: '42', username: 'TapeVerify' } });
+    };
+    const created = await createXClient(
+      credentialsFromEnv(
+        { X_CLIENT_ID: 'public', X_OAUTH2_ACCESS_TOKEN: 'keep-me', X_OAUTH2_REFRESH_TOKEN: 'do-not-burn' },
+        dataDir,
+      ),
+      { fetch: fetchImpl },
+    );
+    expect(created.botUserId).toBe('42');
+    expect(tokenCalls).toBe(0);
+  });
+
+  it('refreshes after a 401 and reports the token error without the secret', async () => {
+    const dataDir = tempDir();
+    let me = 0;
+    let tokenCalls = 0;
+    const fetchImpl: typeof fetch = async (url, init) => {
+      if (String(url).includes('/oauth2/token')) {
+        tokenCalls += 1;
+        return json({ error: 'invalid_grant', error_description: 'refresh token do-not-burn is dead' }, 401);
+      }
+      me += 1;
+      expect(header(init, 'authorization')).toBe('Bearer keep-me');
+      return json({ title: 'Unauthorized' }, 401);
+    };
+    let caught: unknown;
+    try {
+      await createXClient(
+        credentialsFromEnv(
+          { X_CLIENT_ID: 'public', X_OAUTH2_ACCESS_TOKEN: 'keep-me', X_OAUTH2_REFRESH_TOKEN: 'do-not-burn' },
+          dataDir,
+        ),
+        { fetch: fetchImpl },
+      );
+    } catch (error) {
+      caught = error;
+    }
+    expect(me).toBe(1);
+    expect(tokenCalls).toBe(1);
+    const message = caught instanceof Error ? caught.message : '';
+    expect(message).toContain('invalid_grant');
+    expect(message).toContain('is dead');
+    expect(message).not.toContain('do-not-burn');
+    expect(message).not.toContain('keep-me');
+  });
+
   it('dedupes concurrent refreshes and still skips posting in dry-run', async () => {
     const dataDir = tempDir();
     const now = Date.now();

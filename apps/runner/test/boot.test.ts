@@ -1,5 +1,6 @@
+import { OAuth2RefreshError } from '@tapeverify/x';
 import { describe, expect, it } from 'vitest';
-import { boot, selectServices } from '../src/main.ts';
+import { boot, selectServices, superviseX, xBackoffMs } from '../src/main.ts';
 
 const xEnv = { X_OAUTH2_REFRESH_TOKEN: 'refresh', X_CLIENT_ID: 'client', TELEGRAM_BOT_TOKEN: '123:abc' };
 
@@ -100,5 +101,56 @@ describe('X_DRY_RUN', () => {
     expect(logs).toContain('Telegram long polling started');
     expect(logs).toContain('X mode: live');
     await Promise.race([pending, Promise.resolve()]);
+  });
+
+  it('keeps Telegram running when X startup throws', async () => {
+    let telegram = 0;
+    const logs: string[] = [];
+    const pending = boot({
+      env: xEnv,
+      startTelegram: () => {
+        telegram += 1;
+        return new Promise(() => undefined);
+      },
+      startX: async () => {
+        throw new Error('X OAuth2 token refresh failed (HTTP 401): invalid_grant: revoked');
+      },
+      repl: async () => undefined,
+      log: (line) => logs.push(line),
+    });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(telegram).toBe(1);
+    expect(logs.some((line) => line.startsWith('X stopped:'))).toBe(true);
+    const status = await Promise.race([pending.then(() => 'done'), new Promise((resolve) => setTimeout(() => resolve('running'), 20))]);
+    expect(status).toBe('running');
+  });
+});
+
+describe('X retry', () => {
+  it('backs off 1m, 5m, 15m, then 1h, and stops on invalid_grant', async () => {
+    expect(xBackoffMs(0)).toBe(60_000);
+    expect(xBackoffMs(1)).toBe(5 * 60_000);
+    expect(xBackoffMs(2)).toBe(15 * 60_000);
+    expect(xBackoffMs(3)).toBe(60 * 60_000);
+    expect(xBackoffMs(8)).toBe(60 * 60_000);
+    const waits: number[] = [];
+    const logs: string[] = [];
+    let attempt = 0;
+    await superviseX(
+      async () => {
+        attempt += 1;
+        if (attempt < 3) throw new Error('HTTP 503');
+        throw new OAuth2RefreshError(401, 'invalid_client', 'client authentication failed');
+      },
+      {
+        sleep: async (ms) => {
+          waits.push(ms);
+        },
+        log: (line) => logs.push(line),
+      },
+    );
+    expect(waits).toEqual([60_000, 5 * 60_000]);
+    expect(logs).toContain('X disabled: re-auth needed');
+    expect(logs.some((line) => line.includes('invalid_client') && line.includes('client authentication failed'))).toBe(true);
   });
 });
