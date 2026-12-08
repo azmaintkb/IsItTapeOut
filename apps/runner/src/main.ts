@@ -14,7 +14,7 @@ import {
 } from '@tapeverify/engine';
 import { registry, tapeIndexSeed, verifyBytes } from '@tapeverify/registry';
 import { createBot, fileStore } from '@tapeverify/telegram';
-import { createXClient, credentialsFromEnv, DEFAULT_DAILY_CAP_USD, DEFAULT_POLL_INTERVAL_MS, emptyXState, hasXCredentials, loadXState, pollOnce, RateLimitError, saveXState } from '@tapeverify/x';
+import { createXClient, credentialsFromEnv, DEFAULT_DAILY_CAP_USD, DEFAULT_POLL_INTERVAL_MS, emptyXState, ensureOAuth2Fresh, hasXCredentials, loadXState, pollOnce, RateLimitError, saveXState, usesOAuth2 } from '@tapeverify/x';
 import dotenv from 'dotenv';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -158,7 +158,7 @@ async function repl(): Promise<void> {
 }
 
 async function runX(): Promise<void> {
-  const creds = credentialsFromEnv(process.env);
+  const creds = credentialsFromEnv(process.env, dataDir);
   const created = await createXClient(creds);
   const stateFile = path.join(dataDir, 'x-state.json');
   const state = loadXState(stateFile);
@@ -215,6 +215,15 @@ async function main(): Promise<void> {
   );
 
   const token = process.env.TELEGRAM_BOT_TOKEN?.trim() ?? '';
+  if (process.env.DRY_RUN === '1' && usesOAuth2(process.env)) {
+    try {
+      await ensureOAuth2Fresh(credentialsFromEnv(process.env, dataDir));
+      console.log('X OAuth2 token is ready. DRY_RUN does not post.');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'unknown error';
+      console.error(`X OAuth2 refresh failed: ${message}`);
+    }
+  }
   await boot({
     env: process.env,
     startTelegram: async () => {

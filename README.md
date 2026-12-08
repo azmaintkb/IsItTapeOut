@@ -23,7 +23,7 @@ Every registry row has an `https` source URL. Replies include it. Rows with `ver
 
 Telegram long-polling and the X mention poll are both outbound loops. One Node process runs both. There is no public URL, TLS certificate, or webhook.
 
-X replies need OAuth 1.0a signatures. `twitter-api-v2` does that in Node. `since_id`, dedupe, language, and group auto-check live in a small JSON directory on disk.
+X replies use OAuth 2.0 user tokens for apps created on or after 1 December 2026. Older apps can still use OAuth 1.0a, which `twitter-api-v2` signs in Node. `since_id`, dedupe, language, and the rotated OAuth 2.0 tokens live in a small JSON directory on disk.
 
 Cloudflare Workers would split this into a webhook, a cron trigger, and KV, and would still need a hand-rolled OAuth signer. A community bot that answers in seconds does not need that. A small VPS or any Docker host is enough, and `pnpm dev` is the same entrypoint as production.
 
@@ -69,16 +69,27 @@ Telegram-only mode: set `TELEGRAM_BOT_TOKEN` and leave every `X_*` variable empt
 
 Create a developer app for the **bot account** (the account that will post replies).
 
-1. In the [X developer portal](https://developer.x.com/), create a Project and an App inside it.
-2. Under User authentication settings, enable **OAuth 1.0a**.
-3. Set app permissions to **Read and write**. If you change permissions later, regenerate the access token. Tokens minted before the change stay read-only.
-4. Put the keys in `.env`:
-   - `X_API_KEY` / `X_API_SECRET` — consumer key and secret
-   - `X_ACCESS_TOKEN` / `X_ACCESS_SECRET` — the bot account's user tokens
-   - `X_BEARER_TOKEN` — optional. When set, mention reads try the bearer token first and fall back to the user token on 401/403. Replies always use the user token.
-   - `X_BOT_USER_ID` — optional numeric id. If empty, the bot calls `GET /2/users/me`.
-   - `X_BOT_USERNAME` — optional, without `@`. If empty, it is taken from `users/me`. Mentions of this handle are not verified as a target.
-5. The app has to belong to the bot account. Owned reads of `GET /2/users/:id/mentions` are priced that way; a reply is posted only with the bot's user token.
+Apps created on or after 1 December 2026 cannot use OAuth 1.0a user keys. Those apps use OAuth 2.0 user context. Older apps can keep the OAuth 1.0a keys; if both are set, OAuth 2.0 wins.
+
+### OAuth 2.0 (apps created on or after 1 December 2026)
+
+1. In the [X developer portal](https://developer.x.com/), create a Project and an App inside it. Set User authentication to **OAuth 2.0**, Authorization Code with PKCE, and app permissions to **Read and write**.
+2. Generate a user token in the portal for the bot account. Request scopes `tweet.read`, `tweet.write`, `users.read`, and `offline.access`. Copy the access token and the refresh token. Access tokens last about two hours. Refresh tokens rotate on every refresh.
+3. Put them in `.env`:
+   - `X_CLIENT_ID` — the app's OAuth 2.0 client id
+   - `X_CLIENT_SECRET` — optional. Set it for a confidential client. The token request then uses HTTP Basic auth. Leave it empty for a public client; the client id is sent in the body instead.
+   - `X_OAUTH2_ACCESS_TOKEN` / `X_OAUTH2_REFRESH_TOKEN` — the portal's user tokens
+   - `X_BEARER_TOKEN` — optional app-only read token. User-context calls (users/me, mentions, tweet lookup, replies) use the OAuth 2.0 access token, not this one.
+   - `X_BOT_USER_ID` and `X_BOT_USERNAME` — optional. If either is empty, the bot calls `GET /2/users/me`.
+4. The bot refreshes the access token before it expires and again on HTTP 401, then retries that request once. The new access token, refresh token, and expiry are written atomically to `DATA_DIR/x-oauth2.json` (mode `0600`). The next start uses that file, not the copy in `.env`, so a restart does not spend an already-rotated refresh token. Token values are not logged. A refresh is free: it does not count toward `X_DAILY_SPEND_CAP_USD`. `DRY_RUN=1` still does not post, and it may refresh the token.
+
+### OAuth 1.0a (apps created before 1 December 2026)
+
+1. Under User authentication settings, enable **OAuth 1.0a** and set permissions to **Read and write**. If you change permissions later, regenerate the access token.
+2. Put `X_API_KEY`, `X_API_SECRET`, `X_ACCESS_TOKEN`, and `X_ACCESS_SECRET` in `.env`.
+3. `X_BEARER_TOKEN` is optional. When set, mention reads try it first and fall back to the user token on 401/403. Replies always use the user token.
+
+The app has to belong to the bot account. Owned reads of `GET /2/users/:id/mentions` are priced that way; a reply is posted only with the bot's user token.
 6. The poller runs every 2 minutes (`X_POLL_INTERVAL_MS`, default `120000`). It loads mentions newer than `since_id`, and it replies only when the author of that post @mentioned the bot. X rejects other programmatic replies. URLs and @handles are still read from the summoning post and the post it replies to. Already-answered ids are skipped. State is `DATA_DIR/x-state.json`. On HTTP 429 it sleeps until the rate-limit reset.
 7. Replies do **not** contain URLs unless `X_INCLUDE_LINKS=1`. A source is cited as plain text with the dots broken, for example `Source: tapeout . link Official list`, so X does not linkify it. Telegram replies still include the real link.
 8. `X_DAILY_SPEND_CAP_USD` defaults to `1`. The poller adds $0.001 for each mention it reads and $0.010 for each link-free reply ($0.20 if links are on). At the cap it stops reading and posting until the next UTC day. Spend is kept in the same state file.
@@ -93,6 +104,7 @@ Prices below are the pay-per-use figures on docs.x.com as checked in December 20
 | `GET /2/users/{id}/mentions`, per post returned | $0.001 |
 | Reply that does not contain a URL | $0.010 |
 | Post or reply that contains a URL | $0.200 |
+| `POST /2/oauth2/token` (refresh) | $0 |
 
 One answered summon with the default (no links) is about **$0.011**. The same reply with `X_INCLUDE_LINKS=1` is about **$0.201**.
 
@@ -199,11 +211,15 @@ Takib needs to put these in `.env` (or the host's secret store). Do not commit t
 | Variable | Required | What it is |
 | --- | --- | --- |
 | `TELEGRAM_BOT_TOKEN` | yes, for Telegram | BotFather token |
-| `X_API_KEY` | yes, for X | OAuth 1.0a consumer key |
-| `X_API_SECRET` | yes, for X | OAuth 1.0a consumer secret |
-| `X_ACCESS_TOKEN` | yes, for X | Bot account access token, read and write |
-| `X_ACCESS_SECRET` | yes, for X | Bot account access token secret |
-| `X_BEARER_TOKEN` | no | App-only read token. User tokens are used when this is empty or rejected |
+| `X_CLIENT_ID` | yes, for OAuth 2.0 | OAuth 2.0 client id |
+| `X_CLIENT_SECRET` | no | Confidential-client secret. Omit for a public client |
+| `X_OAUTH2_ACCESS_TOKEN` | yes, for new X apps | User access token from the dev portal |
+| `X_OAUTH2_REFRESH_TOKEN` | yes, for new X apps | User refresh token. Rotates and is stored in `DATA_DIR/x-oauth2.json` |
+| `X_API_KEY` | for older X apps | OAuth 1.0a consumer key. Ignored when an OAuth 2.0 user token is set |
+| `X_API_SECRET` | for older X apps | OAuth 1.0a consumer secret |
+| `X_ACCESS_TOKEN` | for older X apps | OAuth 1.0a user access token |
+| `X_ACCESS_SECRET` | for older X apps | OAuth 1.0a user access secret |
+| `X_BEARER_TOKEN` | no | App-only read token. Not used for OAuth 2.0 user-context calls |
 | `X_BOT_USER_ID` | no | Filled from `GET /2/users/me` when empty |
 | `X_BOT_USERNAME` | no | Filled from `users/me` when empty |
 | `DRY_RUN` | no | `1` logs replies and does not connect |
@@ -214,4 +230,4 @@ Takib needs to put these in `.env` (or the host's secret store). Do not commit t
 | `REGISTRY_SIGNING_KEY_FILE` | no | Only for publishing a signed bundle |
 | `REGISTRY_PUBLIC_KEY_FILE` | no | Only to refuse an unsigned or bad bundle at startup |
 
-X also needs a developer app whose plan can read mentions and post tweets, with OAuth 1.0a set to read and write, and the bot added nowhere special beyond owning those tokens. Telegram needs privacy mode off only if group auto-check should see every link.
+X also needs a developer app whose plan can read mentions and post tweets. New apps use OAuth 2.0 user tokens with `offline.access`. Apps created before 1 December 2026 can use OAuth 1.0a read and write instead. Telegram needs privacy mode off only if group auto-check should see every link.

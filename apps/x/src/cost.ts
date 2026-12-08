@@ -4,6 +4,8 @@ import type { XState } from './types.js';
 export const MENTION_READ_USD = 0.001;
 export const REPLY_USD = 0.01;
 export const URL_REPLY_USD = 0.2;
+/** POST /2/oauth2/token is not an X usage charge. The mention and reply caps are unchanged. */
+export const TOKEN_REFRESH_USD = 0;
 export const DEFAULT_DAILY_CAP_USD = 1;
 export const DEFAULT_POLL_INTERVAL_MS = 120_000;
 

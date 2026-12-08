@@ -2,6 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { boot, selectServices } from '../src/main.ts';
 
 describe('Telegram-only startup', () => {
+  it('treats an OAuth 2.0 refresh token as X credentials without starting X during dry-run', () => {
+    const live = selectServices({ X_OAUTH2_REFRESH_TOKEN: 'refresh', X_CLIENT_ID: 'client' });
+    expect(live.x).toBe(true);
+    expect(live.dryRun).toBe(false);
+    const dry = selectServices({ DRY_RUN: '1', X_OAUTH2_REFRESH_TOKEN: 'refresh' });
+    expect(dry.dryRun).toBe(true);
+    expect(dry.x).toBe(false);
+  });
+
   it('selects live Telegram and leaves X off when only the token is set', () => {
     const mode = selectServices({ TELEGRAM_BOT_TOKEN: '123:abc' });
     expect(mode.dryRun).toBe(false);
