@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { registry } from '@tapeverify/registry';
-import { createBot, fileStore, memoryStore } from '@tapeverify/telegram';
+import { createBot, fileStore, memoryStore, parseCommand } from '@tapeverify/telegram';
 import type { Update } from 'grammy/types';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -130,5 +130,85 @@ describe('file store', () => {
     expect(again.getLang(5)).toBe('zh');
     expect(again.getAuto(5)).toBe(true);
     expect(again.getAuto(6)).toBe(false);
+  });
+});
+
+type Kind = 'message' | 'business_message' | 'guest_message';
+
+function kindUpdate(kind: Kind, text: string, id: number, withEntities: boolean): Update {
+  const command = text.trim().startsWith('/') ? (text.trim().split(/\s/)[0] ?? text) : '';
+  const message: Record<string, unknown> = {
+    message_id: id,
+    date: 1_700_000_000,
+    chat: { id: 7, type: 'private' as const, first_name: 'Ada' },
+    from: { id: 42, is_bot: false, first_name: 'Ada' },
+    text,
+  };
+  if (withEntities && command) {
+    message.entities = [{ type: 'bot_command' as const, offset: text.indexOf('/'), length: command.length }];
+  }
+  if (kind === 'guest_message') message.guest_query_id = `gq-${id}`;
+  if (kind === 'business_message') message.business_connection_id = 'bc-1';
+  return { update_id: id, [kind]: message } as unknown as Update;
+}
+
+describe('telegram commands without relying on bot_command entities', () => {
+  async function rawHarness() {
+    const sent: Array<{ method: string; text: string }> = [];
+    const bot = createBot('123:dry-run', { registry, store: memoryStore() });
+    bot.botInfo = {
+      id: 100,
+      is_bot: true,
+      first_name: 'TapeVerify',
+      username: 'tapeverifybot',
+      can_join_groups: true,
+      can_read_all_group_messages: true,
+      supports_inline_queries: false,
+    };
+    bot.api.config.use(async (_prev, method, payload) => {
+      const body = payload as { text?: string; result?: { input_message_content?: { message_text?: string } } };
+      if (method === 'sendMessage') sent.push({ method, text: body.text ?? '' });
+      if (method === 'answerGuestQuery') {
+        sent.push({ method, text: body.result?.input_message_content?.message_text ?? '' });
+      }
+      return {
+        ok: true as const,
+        result: { message_id: 1, date: 1, chat: { id: 7, type: 'private' as const, first_name: 'Ada' }, text: '' },
+      };
+    });
+    return { sent, bot };
+  }
+
+  it('answers /start and bare /verify even when no bot_command entity is present', async () => {
+    const { sent, bot } = await rawHarness();
+    await bot.handleUpdate(kindUpdate('message', '/start', 1, false));
+    expect(sent[0]?.method).toBe('sendMessage');
+    expect(sent[0]?.text).toContain('/verify');
+    sent.length = 0;
+    await bot.handleUpdate(kindUpdate('message', '/verify', 2, false));
+    expect(sent).toEqual([{ method: 'sendMessage', text: 'Usage: /verify <url or @handle>' }]);
+  });
+
+  it('answers guest-mode updates through answerGuestQuery', async () => {
+    const { sent, bot } = await rawHarness();
+    await bot.handleUpdate(kindUpdate('guest_message', '/start', 3, true));
+    expect(sent[0]?.method).toBe('answerGuestQuery');
+    expect(sent[0]?.text).toContain('/verify');
+  });
+
+  it('checks a plain link sent in a private chat', async () => {
+    const { sent, bot } = await rawHarness();
+    await bot.handleUpdate(kindUpdate('message', 'https://tape0ut.net', 4, false));
+    expect(sent[0]?.text).toContain('LOOKALIKE');
+  });
+
+  it('parses commands and ignores commands addressed to another bot', () => {
+    expect(parseCommand('/start', 'tapeverifybot')).toEqual({ command: 'start', arg: '' });
+    expect(parseCommand('/verify@TapeVerifyBot tapeout.net', 'tapeverifybot')).toEqual({
+      command: 'verify',
+      arg: 'tapeout.net',
+    });
+    expect(parseCommand('/verify@otherbot tapeout.net', 'tapeverifybot')).toBeNull();
+    expect(parseCommand('hello', 'tapeverifybot')).toBeNull();
   });
 });

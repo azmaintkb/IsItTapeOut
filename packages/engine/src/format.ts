@@ -85,6 +85,15 @@ function method(result: VerifyResult, lang: Lang): string {
   return (signal && table[signal]) || (lang === 'zh' ? '与官方条目相似' : 'resembles an official entry');
 }
 
+function builderClause(role: string | undefined, lang: Lang): string | null {
+  if (role === 'founder') return lang === 'zh' ? 'TapeOut 创始人' : 'TapeOut founder';
+  if (role === 'foundation') return lang === 'zh' ? '社区基金会' : 'Community Foundation';
+  if (role === 'affiliate-1') return lang === 'zh' ? '附属，第 1 批' : 'Affiliate, batch 1';
+  if (role === 'affiliate-2') return lang === 'zh' ? '附属，第 2 批' : 'Affiliate, batch 2';
+  if (role === 'affiliate-1-2') return lang === 'zh' ? '附属，第 1 与第 2 批' : 'Affiliate, batches 1 and 2';
+  return null;
+}
+
 function resembled(result: VerifyResult): string {
   const entry = result.resembledEntry;
   if (!entry) return '';
@@ -120,30 +129,43 @@ function formatTelegram(result: VerifyResult, lang: Lang): string {
   const lines: string[] = [];
   const caveat = unverified(result);
 
+  const built = builderClause(entry?.role, lang);
   if (result.verdict === 'official') {
     lines.push(caveat ? (lang === 'zh' ? '✅ 官方（名单未复核）' : '✅ OFFICIAL (unverified listing)') : lang === 'zh' ? '✅ 官方' : '✅ OFFICIAL');
     lines.push(entry ? `${target} — ${entry.name}` : target);
-    lines.push(
-      lang === 'zh'
-        ? caveat
-          ? '名单里标成 TapeOut 团队的条目，但这条还没复核。使用前请打开来源自己确认。'
-          : '这是 TapeOut 团队运营的。'
-        : caveat
-          ? 'Listed as run by the TapeOut team, but this row is not verified. Confirm the source before you trust it.'
-          : 'Run by the TapeOut team.',
-    );
+    if (entry?.role === 'founder') {
+      lines.push(lang === 'zh' ? `${target} 是 TapeOut 创始人。` : `${target} is the TapeOut founder.`);
+    } else {
+      lines.push(
+        lang === 'zh'
+          ? caveat
+            ? '名单里标成 TapeOut 团队的条目，但这条还没复核。使用前请打开来源自己确认。'
+            : '这是 TapeOut 团队运营的。'
+          : caveat
+            ? 'Listed as run by the TapeOut team, but this row is not verified. Confirm the source before you trust it.'
+            : 'Run by the TapeOut team.',
+      );
+    }
   } else if (result.verdict === 'community') {
     lines.push(caveat ? (lang === 'zh' ? '👥 社区项目（名单未复核）' : '👥 COMMUNITY (unverified listing)') : lang === 'zh' ? '👥 社区项目' : '👥 COMMUNITY');
     lines.push(entry ? `${target} — ${entry.name}` : target);
-    lines.push(
-      lang === 'zh'
-        ? caveat
-          ? '记成社区项目，但这条还没复核。不是 TapeOut 团队运营的。'
-          : '已知的社区项目，不是 TapeOut 团队运营的。'
-        : caveat
-          ? 'Listed as a community project, but this row is not verified. Not run by the TapeOut team.'
-          : 'Known community project. Not run by the TapeOut team.',
-    );
+    if (built && entry?.role !== 'founder') {
+      lines.push(
+        lang === 'zh'
+          ? `${target} 是已知的 TapeOut 建设者（${built}）。不是 TapeOut 团队。`
+          : `${target} is a known TapeOut builder (${built}). Not the TapeOut team.`,
+      );
+    } else {
+      lines.push(
+        lang === 'zh'
+          ? caveat
+            ? '记成社区项目，但这条还没复核。不是 TapeOut 团队运营的。'
+            : '已知的社区项目，不是 TapeOut 团队运营的。'
+          : caveat
+            ? 'Listed as a community project, but this row is not verified. Not run by the TapeOut team.'
+            : 'Known community project. Not run by the TapeOut team.',
+      );
+    }
   } else if (result.verdict === 'scam') {
     lines.push(lang === 'zh' ? '🚨 已知诈骗' : '🚨 KNOWN SCAM');
     lines.push(entry ? `${target} — ${entry.name}` : target);
@@ -206,18 +228,30 @@ function formatX(result: VerifyResult, lang: Lang, includeLinks: boolean): strin
   const sourceBit = source ? (includeLinks ? (lang === 'zh' ? `来源：${source}` : `Source: ${source}`) : plainSource(source, lang)) : '';
   let body: string;
 
+  const built = builderClause(result.matchedEntry?.role, lang);
   if (result.verdict === 'official') {
     const flag = unverified(result);
-    body =
-      lang === 'zh'
-        ? `✅ 官方${flag ? '（未复核）' : ''}：${target} 由 TapeOut 团队运营。${flag ? '请先核对来源。' : ''}`
-        : `✅ OFFICIAL${flag ? ' (unverified)' : ''}: ${target} is run by the TapeOut team.${flag ? ' Confirm the source first.' : ''}`;
+    if (result.matchedEntry?.role === 'founder') {
+      body = lang === 'zh' ? `✅ 官方：${target} 是 TapeOut 创始人。` : `✅ OFFICIAL: ${target} is the TapeOut founder.`;
+    } else {
+      body =
+        lang === 'zh'
+          ? `✅ 官方${flag ? '（未复核）' : ''}：${target} 由 TapeOut 团队运营。${flag ? '请先核对来源。' : ''}`
+          : `✅ OFFICIAL${flag ? ' (unverified)' : ''}: ${target} is run by the TapeOut team.${flag ? ' Confirm the source first.' : ''}`;
+    }
   } else if (result.verdict === 'community') {
     const flag = unverified(result);
-    body =
-      lang === 'zh'
-        ? `👥 社区${flag ? '（未复核）' : ''}：${target} 是社区项目，不是 TapeOut 团队运营的。`
-        : `👥 COMMUNITY${flag ? ' (unverified)' : ''}: ${target} is a community project, not the TapeOut team.`;
+    if (built) {
+      body =
+        lang === 'zh'
+          ? `👥 社区${flag ? '（未复核）' : ''}：${target} 是已知的 TapeOut 建设者（${built}）。不是 TapeOut 团队。`
+          : `👥 COMMUNITY${flag ? ' (unverified)' : ''}: ${target} is a known TapeOut builder (${built}). Not the TapeOut team.`;
+    } else {
+      body =
+        lang === 'zh'
+          ? `👥 社区${flag ? '（未复核）' : ''}：${target} 是社区项目，不是 TapeOut 团队运营的。`
+          : `👥 COMMUNITY${flag ? ' (unverified)' : ''}: ${target} is a community project, not the TapeOut team.`;
+    }
   } else if (result.verdict === 'scam') {
     body =
       lang === 'zh'

@@ -11,6 +11,7 @@ export interface RegistryEntry {
   added: string;
   notes?: string;
   verified: boolean;
+  role?: string;
 }
 
 export interface RegistryBundle {

@@ -1,5 +1,6 @@
 import { registry } from '@tapeverify/registry';
 import { describe, expect, it } from 'vitest';
+import { formatVerdict } from '../src/format.js';
 import { verify } from '../src/verify.js';
 
 describe('seed registry', () => {
@@ -37,6 +38,18 @@ describe('seed registry', () => {
     expect(swap.verdict).toBe('unrelated');
     expect(swap.lookalike).toBe(true);
     expect(verify('https://tape0ut.net', registry).resembledEntry?.value).toBe('tapeout.net');
+    const handles = registry.entries.filter((entry) => entry.type === 'x_handle');
+    for (const entry of handles) {
+      const result = verify(`@${entry.value}`, registry);
+      expect(result.lookalike, entry.value).toBe(false);
+      expect(result.matchedEntry?.value.toLowerCase(), entry.value).toBe(entry.value.toLowerCase());
+    }
+    const spoof = verify('@BIonskr', registry);
+    expect(spoof.lookalike).toBe(true);
+    expect(spoof.resembledEntry?.value).toBe('Blonskr');
+    expect(verify('@yeerya1', registry).lookalike).toBe(false);
+    expect(formatVerdict(verify('@Blonskr', registry), { lang: 'en', channel: 'x' })).toContain('TapeOut founder');
+    expect(formatVerdict(verify('@BruceBlue', registry), { lang: 'en', channel: 'x' })).toContain('Community Foundation');
     expect(verify('https://tape-out.com', registry).lookalike).toBe(false);
     expect(verify('https://en.wikipedia.org/wiki/Tape-out', registry).lookalike).toBe(false);
     expect(verify('https://tapekit.org', registry).verdict).toBe('official');

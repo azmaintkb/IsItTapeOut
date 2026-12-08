@@ -76,6 +76,7 @@ function toEntry(raw: RawEntry, file: string, expected: Category): RegistryEntry
     verified: raw.verified ?? true,
   };
   if (raw.notes) entry.notes = raw.notes.trim();
+  if (raw.role) entry.role = raw.role;
   return entry;
 }
 

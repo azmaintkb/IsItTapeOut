@@ -14,6 +14,8 @@ export interface RegistryEntry {
   added: string;
   notes?: string;
   verified: boolean;
+  /** founder, foundation, affiliate-1, affiliate-2, or affiliate-1-2. */
+  role?: string;
 }
 
 export interface RegistryBundle {

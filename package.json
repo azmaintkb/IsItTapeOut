@@ -11,6 +11,7 @@
   "scripts": {
     "registry:build": "pnpm --filter @tapeverify/engine run build && pnpm --filter @tapeverify/registry run compile",
     "import:tapeout-link": "tsx scripts/import-tapeout-link.ts",
+    "import:who-sits-where": "tsx scripts/import-who-sits-where.ts",
     "tapeindex:snapshot": "tsx scripts/tapeindex-snapshot.ts",
     "build": "pnpm -r --filter '@tapeverify/*' run build",
     "test": "pnpm registry:build && vitest run",

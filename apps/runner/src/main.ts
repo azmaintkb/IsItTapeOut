@@ -219,7 +219,9 @@ async function main(): Promise<void> {
     env: process.env,
     startTelegram: async () => {
       const bot = createBot(token, { registry, store: fileStore(dataDir), tapeIndex });
-      await bot.start();
+      await bot.start({
+        onStart: (info) => console.log(`${new Date().toISOString()} Telegram polling as @${info.username} (id ${info.id})`),
+      });
     },
     startX: () => runX(),
     repl,

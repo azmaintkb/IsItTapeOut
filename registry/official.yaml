@@ -61,3 +61,15 @@ entries:
     added: "2026-12-08"
     verified: false
     notes: BEM on BNB Smart Chain. Confirm the contract on BscScan before treating this row as settled.
+
+  # Founder, from https://towfikul.github.io/who-sits-where/
+  - id: seat-blonskr
+    type: x_handle
+    value: "Blonskr"
+    name: "Blonskr"
+    category: official
+    role: founder
+    source_url: "https://towfikul.github.io/who-sits-where/"
+    added: "2026-12-08"
+    verified: true
+    notes: "Founder of the TapeOut protocol. Holds no Foundation seat."

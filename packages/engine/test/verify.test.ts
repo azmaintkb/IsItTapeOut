@@ -1,5 +1,6 @@
 import { domainToASCII } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { formatVerdict } from '../src/format.js';
 import { verify } from '../src/verify.js';
 import { fixture } from './fixture.js';
 
@@ -73,6 +74,73 @@ describe('verify', () => {
     const otherTld = verify('https://tapeout.co', both);
     expect(otherTld.lookalike).toBe(true);
     expect(otherTld.resembledEntry?.value).toBe('tapeout.net');
+  });
+
+  it('lookalike-protects the founder without flagging a one-character community neighbor', () => {
+    const seated: typeof fixture = {
+      ...fixture,
+      entries: [
+        ...fixture.entries,
+        {
+          id: 'seat-blonskr',
+          type: 'x_handle',
+          value: 'Blonskr',
+          name: 'Blonskr',
+          category: 'official',
+          role: 'founder',
+          source_url: 'https://towfikul.github.io/who-sits-where/',
+          added: '2026-12-08',
+          verified: true,
+        },
+        {
+          id: 'seat-yeerya',
+          type: 'x_handle',
+          value: 'yeerya',
+          name: 'yeerya',
+          category: 'community',
+          role: 'foundation',
+          source_url: 'https://towfikul.github.io/who-sits-where/',
+          added: '2026-12-08',
+          verified: true,
+        },
+        {
+          id: 'seat-kabuild2025',
+          type: 'x_handle',
+          value: 'kabuild2025',
+          name: 'kabuild2025',
+          category: 'community',
+          role: 'affiliate-1',
+          source_url: 'https://towfikul.github.io/who-sits-where/',
+          added: '2026-12-08',
+          verified: true,
+        },
+        {
+          id: 'seat-kabuild131419',
+          type: 'x_handle',
+          value: 'kabuild131419',
+          name: 'kabuild131419',
+          category: 'community',
+          role: 'affiliate-2',
+          source_url: 'https://towfikul.github.io/who-sits-where/',
+          added: '2026-12-08',
+          verified: true,
+        },
+      ],
+    };
+    const founder = verify('@Blonskr', seated);
+    expect(founder.verdict).toBe('official');
+    expect(founder.lookalike).toBe(false);
+    const spoof = verify('@BIonskr', seated);
+    expect(spoof.verdict).toBe('unrelated');
+    expect(spoof.lookalike).toBe(true);
+    expect(spoof.resembledEntry?.value).toBe('Blonskr');
+    expect(verify('@yeerya', seated).lookalike).toBe(false);
+    expect(verify('@yeerya1', seated).lookalike).toBe(false);
+    expect(verify('@kabuild2025', seated).verdict).toBe('community');
+    expect(verify('@kabuild2026', seated).lookalike).toBe(false);
+    const text = formatVerdict(verify('@kabuild2025', seated), { lang: 'en', channel: 'x' });
+    expect(text).toContain('known TapeOut builder (Affiliate, batch 1)');
+    expect(text).toContain('Not the TapeOut team');
   });
 
   it('flags lookalike handles', () => {

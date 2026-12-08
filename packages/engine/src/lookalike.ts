@@ -170,35 +170,40 @@ function handleHits(input: NormalizedHandle, entries: RegistryEntry[]): Lookalik
   const rawLower = input.handle.toLowerCase();
   const stripped = stripSeparators(input.handle);
   const skeleton = skeletonHandle(input.handle);
-  if (!skeleton.includes('tape')) return hits;
 
   for (const entry of entries) {
-    if (entry.category !== 'official' || entry.type !== 'x_handle') continue;
-    const officialLower = entry.value.toLowerCase();
-    if (rawLower === officialLower) continue;
-    const officialStripped = stripSeparators(entry.value);
-    const officialSkeleton = skeletonHandle(entry.value);
+    if (entry.type !== 'x_handle') continue;
+    if (entry.category !== 'official' && entry.category !== 'community') continue;
+    const listedLower = entry.value.toLowerCase();
+    if (rawLower === listedLower) continue;
+    const listedStripped = stripSeparators(entry.value);
+    const listedSkeleton = skeletonHandle(entry.value);
+    const strict = entry.category !== 'official';
 
-    if (stripped === officialStripped) {
+    if (stripped === listedStripped && stripped.length > 0) {
       pushHit(hits, entry, 'handle_suffix');
       continue;
     }
-    if (skeleton === officialSkeleton) {
+    if (skeleton === listedSkeleton && skeleton.length > 0) {
       pushHit(hits, entry, 'handle_confusable');
       continue;
     }
+    // Community handles only take homoglyphs and separator tricks. A one-character
+    // edit or a short suffix would flag real builders whose names already sit close together.
+    if (strict) continue;
     if (
-      skeleton.startsWith(officialSkeleton) &&
-      skeleton.length - officialSkeleton.length >= 1 &&
-      skeleton.length - officialSkeleton.length <= 2
+      skeleton.startsWith(listedSkeleton) &&
+      listedSkeleton.length >= 6 &&
+      skeleton.length - listedSkeleton.length >= 1 &&
+      skeleton.length - listedSkeleton.length <= 2
     ) {
       pushHit(hits, entry, 'handle_suffix');
       continue;
     }
     if (
       skeleton.includes('tapeout') &&
-      levenshtein(skeleton, officialSkeleton) === 1 &&
-      Math.abs(skeleton.length - officialSkeleton.length) <= 1
+      levenshtein(skeleton, listedSkeleton) === 1 &&
+      Math.abs(skeleton.length - listedSkeleton.length) <= 1
     ) {
       pushHit(hits, entry, 'handle_edit');
     }

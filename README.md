@@ -144,6 +144,8 @@ Rules the build enforces:
 
 Shared hosts are why Dune is a path. `https://dune.com` is unrelated. The listed dashboard is community.
 
+Handles from the community seating chart [Who Sits Where](https://towfikul.github.io/who-sits-where/) are in the registry too. `@Blonskr` is official as the TapeOut founder. Foundation members and Core Supporter affiliates are community, never official. Refresh proposals with `pnpm import:who-sits-where` (or `--html page.html`). The command only prints a diff.
+
 `tape://` addresses are a fourth input, for example `tape://282.732.tape`, `tape://1.2.382`, and `#4246@0`. A numeric TapeKit host such as `https://1-2-382.tapekit.org/` is the same kind of address. It is not treated as the official `tapekit.org` site. Only the apex gateway is official. A DeWeb container is official or community only when its own row says so.
 
 ### Importing tapeout.link

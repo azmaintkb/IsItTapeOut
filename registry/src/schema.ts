@@ -17,6 +17,7 @@ export const entrySchema = z.object({
     .refine((value) => !/[\r\n]/.test(value), 'notes must be one line')
     .optional(),
   verified: z.boolean().optional(),
+  role: z.enum(['founder', 'foundation', 'affiliate-1', 'affiliate-2', 'affiliate-1-2']).optional(),
 });
 
 export const fileSchema = z.object({
