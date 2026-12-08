@@ -1,3 +1,4 @@
+import { xWeight } from '@tapeverify/engine';
 import { registry } from '@tapeverify/registry';
 import { expandTweetText } from '@tapeverify/x';
 import { describe, expect, it } from 'vitest';
@@ -55,7 +56,7 @@ describe('pollOnce', () => {
     expect(logs[0]).toContain('LOOKALIKE');
     expect(logs[0]).toContain('tape0ut . net');
     expect(logs[0]).not.toMatch(/https?:\/\//);
-    expect(logs[0]).toContain('Source:');
+    expect(logs[0]).not.toContain('Source:');
     const posted = logs[0]?.replace(/^dry-run reply to \d+: /, '') ?? '';
     expect([...posted].length).toBeLessThanOrEqual(280);
     expect(state.sinceId).toBe('200');
@@ -118,7 +119,7 @@ describe('pollOnce', () => {
     expect(text).toContain('OFFICIAL');
     expect(text).not.toMatch(/https?:\/\//);
     expect(text).not.toMatch(/[a-z0-9-]\.[a-z]{2,}/i);
-    expect(text).toContain('Source:');
+    expect(text).not.toContain('Source:');
     expect([...text].length).toBeLessThanOrEqual(280);
   });
 
@@ -332,5 +333,43 @@ describe('pollOnce', () => {
     expect(api.replies.map((reply) => reply.split(':')[0])).toEqual(['1', '2']);
     expect(state.sinceId).toBe('2');
     expect(seen).toEqual(['', '1']);
+  });
+
+  it('checks only tapeout.io when that is the summon, not the parent handles', async () => {
+    const logs: string[] = [];
+    const api = client(
+      [
+        {
+          id: '910',
+          authorId: '7',
+          text: '@IsItTapeOut tapeout.io',
+          referencedText: 'shipped with @TapeOutWorld and @Blonskr',
+        },
+      ],
+      () => {
+        throw new Error('should not post');
+      },
+    );
+    const state = emptyXState();
+    await pollOnce({
+      client: api,
+      state,
+      registry,
+      botUserId: '1',
+      botUsername: 'IsItTapeOut',
+      dryRun: true,
+      log: (line) => logs.push(line),
+    });
+    const line = logs[0] ?? '';
+    expect(line).toContain('tapeout . io');
+    expect(line).toContain('LOOKALIKE');
+    expect(line).toContain('tapeout . link');
+    expect(line).not.toContain('TapeOutWorld');
+    expect(line).not.toContain('Blonskr');
+    expect(line).not.toContain('Source:');
+    expect(line).not.toMatch(/TapeO$/);
+    const reply = line.replace(/^dry-run reply to \d+: /, '').replace(/ \(est \$[0-9.]+\)$/, '');
+    expect(xWeight(reply)).toBeLessThanOrEqual(280);
+    expect(reply.endsWith('wallet.')).toBe(true);
   });
 });

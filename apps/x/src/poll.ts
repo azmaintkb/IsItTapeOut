@@ -96,14 +96,17 @@ export async function pollOnce(opts: PollOptions): Promise<PollSummary> {
       continue;
     }
 
-    const blob = [mention.text, mention.referencedText ?? ''].filter(Boolean).join('\n');
-    const lang = detectLang(blob);
     const knownHandles = opts.registry.entries.filter((entry) => entry.type === 'x_handle').map((entry) => entry.value);
-    const candidates = extractCandidates(blob, {
+    const extractOpts = {
       excludeHandles: opts.botUsername ? [opts.botUsername] : [],
       knownHandles,
-      stripLeadingMentions: true,
-    });
+    };
+    const fromMention = extractCandidates(mention.text, { ...extractOpts, stripLeadingMentions: true });
+    const candidates =
+      fromMention.length > 0
+        ? fromMention
+        : extractCandidates(mention.referencedText ?? '', extractOpts);
+    const lang = detectLang(fromMention.length > 0 ? mention.text : `${mention.text}\n${mention.referencedText ?? ''}`);
     if (candidates.length === 0) {
       log(`skip ${mention.id}: no url or handle`);
       finish(mention, false);

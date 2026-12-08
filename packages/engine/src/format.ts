@@ -54,25 +54,6 @@ export function textHasLink(text: string): boolean {
   return /https?:\/\//i.test(text) || /\bwww\./i.test(text) || /[a-z0-9-]\.[a-z0-9-]/i.test(text);
 }
 
-function plainSource(url: string, lang: Lang): string {
-  let host = url;
-  let label = '';
-  try {
-    const parsed = new URL(url);
-    host = parsed.hostname.replace(/^www\./, '');
-    if (host === 'x.com' || host === 'twitter.com') label = lang === 'zh' ? '帖子' : 'post';
-    else if (host === 'tapeout.link') label = lang === 'zh' ? '官方目录' : 'Official list';
-    else if (host === 'bscscan.com') label = lang === 'zh' ? '合约页' : 'contract page';
-    else if (host === 'github.com') label = lang === 'zh' ? '仓库' : 'repo';
-    else if (parsed.pathname && parsed.pathname !== '/') label = lang === 'zh' ? '页面' : 'page';
-  } catch {
-    host = url;
-  }
-  const shown = host.replace(/([a-z0-9-])\.([a-z0-9-])/gi, '$1 . $2');
-  const prefix = lang === 'zh' ? '来源：' : 'Source: ';
-  return label ? `${prefix}${shown} ${label}` : `${prefix}${shown}`;
-}
-
 function targetOf(result: VerifyResult): string {
   const n = result.normalized;
   if (n.kind === 'domain' && n.hadPunycode) return `${n.display} (punycode ${n.asciiHost})`;
@@ -256,68 +237,127 @@ function formatTelegram(result: VerifyResult, lang: Lang): string {
   return lines.join('\n');
 }
 
-function formatX(result: VerifyResult, lang: Lang, includeLinks: boolean): string {
+function xFull(result: VerifyResult, lang: Lang): string {
   const target = targetOf(result);
   const like = resembled(result);
-  const source = result.sources[0];
-  const sourceBit = source ? (includeLinks ? (lang === 'zh' ? `来源：${source}` : `Source: ${source}`) : plainSource(source, lang)) : '';
-  let body: string;
-
   const built = builderClause(result.matchedEntry?.role, lang);
+  const flag = unverified(result);
   if (result.verdict === 'official') {
-    const flag = unverified(result);
     if (result.matchedEntry?.role === 'founder') {
-      body = lang === 'zh' ? `✅ 官方：${target} 是 TapeOut 创始人。` : `✅ OFFICIAL: ${target} is the TapeOut founder.`;
-    } else {
-      body =
-        lang === 'zh'
-          ? `✅ 官方${flag ? '（未复核）' : ''}：${target} 由 TapeOut 团队运营。${flag ? '请先核对来源。' : ''}`
-          : `✅ OFFICIAL${flag ? ' (unverified)' : ''}: ${target} is run by the TapeOut team.${flag ? ' Confirm the source first.' : ''}`;
+      return lang === 'zh' ? `✅ ${target} 是 TapeOut 创始人。` : `✅ ${target} is the TapeOut founder.`;
     }
-  } else if (result.verdict === 'community') {
-    const flag = unverified(result);
-    if (built) {
-      body =
-        lang === 'zh'
-          ? `👥 社区${flag ? '（未复核）' : ''}：${target} 是已知的 TapeOut 建设者（${built}）。不是 TapeOut 团队。`
-          : `👥 COMMUNITY${flag ? ' (unverified)' : ''}: ${target} is a known TapeOut builder (${built}). Not the TapeOut team.`;
-    } else {
-      body =
-        lang === 'zh'
-          ? `👥 社区${flag ? '（未复核）' : ''}：${target} 是社区项目，不是 TapeOut 团队运营的。`
-          : `👥 COMMUNITY${flag ? ' (unverified)' : ''}: ${target} is a community project, not the TapeOut team.`;
-    }
-  } else if (result.verdict === 'scam') {
-    body =
-      lang === 'zh'
-        ? `🚨 已知诈骗：${target}。不要连接钱包或签名。`
-        : `🚨 KNOWN SCAM: ${target}. Do not connect a wallet or sign anything.`;
-  } else if (result.lookalike) {
-    body =
-      lang === 'zh'
-        ? `⚠️ 仿冒：${target} 不是 TapeOut 官方。它在模仿 ${like}（${method(result, lang)}）。不要连接钱包。`
-        : `⚠️ LOOKALIKE: ${target} is NOT official TapeOut. It imitates ${like} (${method(result, lang)}). Do not connect a wallet.`;
-  } else if (result.signals.includes('unparseable')) {
-    body =
-      lang === 'zh'
-        ? '没有找到要核对的网站或 @账号。'
-        : 'No URL or @handle found to check.';
-  } else {
-    body =
-      lang === 'zh'
-        ? `➖ 未收录：${target} 不在 TapeOut 名单里。`
-        : `➖ UNRELATED: ${target} is not in the TapeOut registry.`;
+    return lang === 'zh'
+      ? `✅ ${target} 是官方${flag ? '（未复核）' : ''}。`
+      : `✅ ${target} is OFFICIAL${flag ? ' (unverified)' : ''}.`;
   }
+  if (result.verdict === 'community') {
+    if (built) {
+      return lang === 'zh'
+        ? `👥 ${target} 是已知建设者（${built}）。不是 TapeOut 团队。`
+        : `👥 ${target} is a known TapeOut builder (${built}). Not the TapeOut team.`;
+    }
+    return lang === 'zh'
+      ? `👥 ${target} 是社区项目，不是 TapeOut 团队。`
+      : `👥 ${target} is a community project, not the TapeOut team.`;
+  }
+  if (result.verdict === 'scam') {
+    return lang === 'zh' ? `🚨 ${target} 是已知诈骗。不要连接钱包。` : `🚨 ${target} is a KNOWN SCAM. Don't connect a wallet.`;
+  }
+  if (result.lookalike) {
+    return lang === 'zh'
+      ? `⚠️ ${target} 是仿冒 ${like}，不是官方。不要连接钱包。`
+      : `⚠️ ${target} is a LOOKALIKE of ${like}, not official. Don't connect a wallet.`;
+  }
+  if (result.signals.includes('unparseable')) {
+    return lang === 'zh' ? '没有找到要核对的网站或 @账号。' : 'No URL or @handle found to check.';
+  }
+  return lang === 'zh' ? `➖ ${target} 未收录。` : `➖ ${target} is not in the TapeOut registry.`;
+}
 
-  const showCurator = result.verdict !== 'official';
-  const longCurator = includeLinks && showCurator ? tapeIndexLine(result, lang) : null;
-  const shortCurator = showCurator ? tapeIndexLine(result, lang, true) : null;
-  const full = [body, includeLinks ? longCurator : shortCurator, sourceBit].filter(Boolean).join(' ');
-  const medium = [body, shortCurator, sourceBit].filter(Boolean).join(' ');
-  const chosen =
-    xWeight(full) <= X_LIMIT ? full : xWeight(medium) <= X_LIMIT ? medium : limitWeighted([body, sourceBit].filter(Boolean).join(' '));
-  const safe = chosen.replace(/@/g, '＠');
-  return includeLinks ? limitWeighted(safe) : limitWeighted(breakLinkText(safe));
+function xCompact(result: VerifyResult, lang: Lang): string {
+  const target = targetOf(result);
+  const like = resembled(result);
+  if (result.verdict === 'official') return lang === 'zh' ? `✅ ${target} 官方` : `✅ ${target} official`;
+  if (result.verdict === 'community') return lang === 'zh' ? `👥 ${target} 社区` : `👥 ${target} community`;
+  if (result.verdict === 'scam') return lang === 'zh' ? `🚨 ${target} 诈骗` : `🚨 ${target} scam`;
+  if (result.lookalike) return lang === 'zh' ? `⚠️ ${target} 仿冒 ${like}` : `⚠️ ${target} LOOKALIKE, imitates ${like}`;
+  if (result.signals.includes('unparseable')) return lang === 'zh' ? '无法识别' : 'Unrecognized';
+  return lang === 'zh' ? `➖ ${target} 未收录` : `➖ ${target} unrelated`;
+}
+
+function finishXText(text: string, includeLinks: boolean): string {
+  const safe = text.replace(/@/g, '＠');
+  return includeLinks ? safe : breakLinkText(safe);
+}
+
+function xPiece(result: VerifyResult, lang: Lang, includeLinks: boolean, compact: boolean): string {
+  const body = compact ? xCompact(result, lang) : xFull(result, lang);
+  const source = !compact && includeLinks ? result.sources[0] : '';
+  return finishXText(source ? `${body} ${source}` : body, includeLinks);
+}
+
+function severityRank(result: VerifyResult): number {
+  if (result.verdict === 'scam' || result.lookalike) return 0;
+  if (result.verdict === 'unrelated') return 1;
+  if (result.verdict === 'community') return 2;
+  return 3;
+}
+
+function fitsWeight(text: string, limit = X_LIMIT): boolean {
+  return xWeight(text) <= limit;
+}
+
+function trimToWords(text: string, limit = X_LIMIT): string {
+  if (fitsWeight(text, limit)) return text;
+  let out = '';
+  for (const word of text.split(' ')) {
+    const next = out ? `${out} ${word}` : word;
+    if (!fitsWeight(next, limit)) break;
+    out = next;
+  }
+  if (out) return out;
+  let cut = '';
+  for (const ch of text) {
+    if (!fitsWeight(cut + ch, limit)) break;
+    cut += ch;
+  }
+  return cut;
+}
+
+function packX(results: VerifyResult[], lang: Lang, includeLinks: boolean): string {
+  const ordered = results
+    .map((result, index) => ({ result, index }))
+    .sort((a, b) => severityRank(a.result) - severityRank(b.result) || a.index - b.index)
+    .map((item) => item.result);
+  const full = ordered.map((result) => xPiece(result, lang, includeLinks, false));
+  const compact = ordered.map((result) => xPiece(result, lang, includeLinks, true));
+  const chosen: string[] = [];
+  const join = (items: string[], extra: number) => {
+    const suffix = extra > 0 ? ` +${extra} more` : '';
+    return `${items.join(' | ')}${suffix}`;
+  };
+  for (let i = 0; i < full.length; i++) {
+    const extraAfter = full.length - (i + 1);
+    const fullText = join([...chosen, full[i] ?? ''], extraAfter);
+    if (fitsWeight(fullText)) {
+      chosen.push(full[i] ?? '');
+      continue;
+    }
+    const compactText = join([...chosen, compact[i] ?? ''], extraAfter);
+    if (fitsWeight(compactText)) {
+      chosen.push(compact[i] ?? '');
+      continue;
+    }
+    const dropped = full.length - i;
+    const stopped = join(chosen, dropped);
+    if (chosen.length > 0 && fitsWeight(stopped)) return stopped;
+    return trimToWords(compact[i] || full[i] || '');
+  }
+  return join(chosen, 0);
+}
+
+function formatX(result: VerifyResult, lang: Lang, includeLinks: boolean): string {
+  return xPiece(result, lang, includeLinks, false);
 }
 
 export function formatVerdict(result: VerifyResult, opts: { lang: Lang; channel: Channel; includeLinks?: boolean }): string {
@@ -333,6 +373,7 @@ export function formatVerdicts(
       ? '没有找到要核对的网站或 @账号。'
       : 'No URL or @handle found to check.';
   }
+  if (opts.channel === 'x') return packX(results, opts.lang, opts.includeLinks === true);
   const shown = results.slice(0, 10);
   const rendered = shown.map((result) => formatVerdict(result, opts));
   const more =
@@ -342,9 +383,8 @@ export function formatVerdicts(
         : `\n+${results.length - shown.length} more`
       : '';
   if (shown.length === 1 && !more) {
-    return opts.channel === 'x' ? limitWeighted(rendered[0] ?? '') : (rendered[0] ?? '');
+    return rendered[0] ?? '';
   }
-  if (opts.channel === 'x') return limitWeighted(`${rendered.join('\n')}${more}`);
   const header = opts.lang === 'zh' ? `共检查 ${results.length} 项` : `Checked ${results.length} items`;
   const body = `${header}\n\n${rendered.join('\n\n')}${more}`;
   return body.length > 4000 ? `${body.slice(0, 3990)}…` : body;
