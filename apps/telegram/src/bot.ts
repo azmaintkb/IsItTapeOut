@@ -23,11 +23,18 @@ export interface TelegramDeps {
 const ANONYMOUS_ADMIN_ID = 1_087_968_824;
 const CHAT_LIMIT = 15;
 
+interface MessageEntity {
+  type: string;
+  offset?: number;
+  length?: number;
+  url?: string;
+}
+
 interface IncomingMessage {
   text?: string;
   caption?: string;
-  entities?: Array<{ type: string; url?: string }>;
-  caption_entities?: Array<{ type: string; url?: string }>;
+  entities?: MessageEntity[];
+  caption_entities?: MessageEntity[];
   reply_to_message?: IncomingMessage;
   message_id?: number;
   sender_chat?: { id: number };
@@ -90,6 +97,58 @@ export function parseCommand(text: string, botUsername: string | undefined): { c
   return { command: (match[1] ?? '').toLowerCase(), arg: (match[3] ?? '').trim() };
 }
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Detect a mention of this bot in a group message: a Telegram `mention` entity for
+ * @BotUsername, or the literal "@BotUsername" text (case-insensitive, whole username only,
+ * so @BotUsername2 or an email like a@botusername.x do not count).
+ * Returns null when the bot is not mentioned; otherwise the message text with every mention
+ * of the bot removed (for captions, caption text and caption entities).
+ */
+export function parseBotMention(
+  message: IncomingMessage | null | undefined,
+  botUsername: string | undefined,
+): { rest: string } | null {
+  if (!message || !botUsername) return null;
+  const useText = message.text != null;
+  const text = (useText ? message.text : message.caption) ?? '';
+  if (!text) return null;
+  const entities = (useText ? message.entities : message.caption_entities) ?? [];
+  const username = botUsername.replace(/^@/, '').toLowerCase();
+  const spans: Array<[number, number]> = [];
+
+  for (const entity of entities) {
+    if (entity.type !== 'mention' || entity.offset == null || entity.length == null) continue;
+    const slice = text.slice(entity.offset, entity.offset + entity.length);
+    if (slice.toLowerCase() === `@${username}`) spans.push([entity.offset, entity.offset + entity.length]);
+  }
+
+  const literal = new RegExp(`(^|[^A-Za-z0-9_@])@${escapeRegExp(username)}(?![A-Za-z0-9_])`, 'gi');
+  for (const match of text.matchAll(literal)) {
+    const start = (match.index ?? 0) + (match[1] ?? '').length;
+    spans.push([start, start + username.length + 1]);
+  }
+
+  if (spans.length === 0) return null;
+  spans.sort((a, b) => a[0] - b[0]);
+  let rest = '';
+  let cursor = 0;
+  for (const [start, end] of spans) {
+    if (start < cursor) continue; // overlapping duplicate of the same mention
+    rest += `${text.slice(cursor, start)} `;
+    cursor = end;
+  }
+  rest += text.slice(cursor);
+  return { rest: rest.replace(/\s+/g, ' ').trim() };
+}
+
+function isGroupChat(chatType: string | undefined): boolean {
+  return chatType === 'group' || chatType === 'supergroup';
+}
+
 export function createBot(token: string, deps: TelegramDeps): Bot {
   const bot = new Bot(token);
   const isAdmin =
@@ -112,9 +171,12 @@ export function createBot(token: string, deps: TelegramDeps): Bot {
     const message = payloadMessage(ctx);
     const parsed = message ? parseCommand(commandText(message), ctx.me.username) : null;
     const chatType = ctx.chat?.type ?? '-';
+    const mention = !parsed && isGroupChat(ctx.chat?.type) ? parseBotMention(message, ctx.me.username) : null;
+    const commandLabel = parsed ? '/' + parsed.command : mention ? '/mention' : '-';
+    const hasArg = parsed ? parsed.arg.length > 0 : mention ? mention.rest.length > 0 : false;
     logLine(
       `telegram update ${ctx.update.update_id}: kind=${kinds.join(',') || '-'} chat=${chatType}` +
-        ` command=${parsed ? '/' + parsed.command : '-'} has_arg=${parsed ? parsed.arg.length > 0 : false}`,
+        ` command=${commandLabel} has_arg=${hasArg}`,
     );
     const started = Date.now();
     await next();
@@ -325,6 +387,20 @@ export function createBot(token: string, deps: TelegramDeps): Bot {
     if (!chat) return;
     if (text.trim().startsWith('/')) return; // command addressed to another bot
     if (ctx.from?.is_bot) return;
+
+    // Group/supergroup messages that tag this bot are treated like "/check <rest>".
+    // This includes replies to the bot's own messages that tag it. A bare tag gets the help text.
+    if (isGroupChat(chat.type)) {
+      const mention = parseBotMention(payloadMessage(ctx), ctx.me.username);
+      if (mention) {
+        if (mention.rest) {
+          await handleVerify(ctx, mention.rest);
+        } else {
+          await handleHelp(ctx);
+        }
+        return;
+      }
+    }
 
     if (chat.type === 'private') {
       const candidates = extractCandidates(text, { knownHandles });
