@@ -123,7 +123,6 @@ export async function pollOnce(opts: PollOptions): Promise<PollSummary> {
     if (!opts.dryRun && spent() + cost > cap) {
       log(`X daily cap reached ($${spent().toFixed(3)} of $${cap.toFixed(2)}). Not posting to ${mention.id}.`);
       paused = true;
-      finish(mention, false);
       break;
     }
     try {

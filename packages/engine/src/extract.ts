@@ -8,6 +8,8 @@ const HANDLE_RE = /(^|[^\w@])@([A-Za-z0-9_]{1,30})(?![\w.])/g;
 const CONTRACT_RE = /\b0[xX][a-fA-F0-9]{40}\b/g;
 const GLUE = /[\u3400-\u9fff\u3000-\u303f\uff00-\uffef\p{Extended_Pictographic}]+/u;
 const FILENAME = /^(readme|license|changelog|package|tsconfig|dockerfile|makefile)\.[a-z0-9]{1,5}$/i;
+const INVISIBLE = /[\u200B-\u200D\uFEFF\u2060\u00AD]/g;
+const DANGEROUS_SCHEME = /(^|\s)(?:data|javascript|vbscript|file):[\s\S]*?(?=\s(?:https?:\/\/|tape:\/\/|@)|\s*$)/gi;
 
 export interface ExtractOptions {
   excludeHandles?: string[];
@@ -18,11 +20,34 @@ export interface ExtractOptions {
 }
 
 function cleanToken(token: string): string {
-  return token.replace(/^[<('"<【（]+/, '').replace(/[>),.;!?】）]+$/g, '');
+  return token.replace(/^[<('"<【（:：;；]+/, '').replace(/[>),.;!?】）]+$/g, '');
+}
+
+/**
+ * X puts reply-prefix @mentions, then the bot, then anything the author actually typed.
+ * Drop the bot and the mentions before it. Keep mentions after the bot.
+ * If that leaves an empty string, restore every leading handle except the bot.
+ */
+function peelLeadingMentions(text: string, botHandles: string[]): string {
+  const lead = /^(?:[ \t]*@[A-Za-z0-9_]{1,30}\b)+/.exec(text);
+  if (!lead) return text;
+  const handles = [...lead[0].matchAll(/@([A-Za-z0-9_]{1,30})/g)].map((match) => match[1] ?? '');
+  const rest = text.slice(lead[0].length).trim();
+  const bots = new Set(botHandles.map((handle) => handle.replace(/^@/, '').toLowerCase()).filter(Boolean));
+  const botAt = handles.findIndex((handle) => bots.has(handle.toLowerCase()));
+  if (botAt < 0) return rest || handles.map((handle) => `@${handle}`).join(' ');
+  const after = handles.slice(botAt + 1).filter((handle) => !bots.has(handle.toLowerCase()));
+  const rebuilt = [after.map((handle) => `@${handle}`).join(' '), rest].filter(Boolean).join(' ').trim();
+  if (rebuilt) return rebuilt;
+  return handles
+    .filter((handle) => !bots.has(handle.toLowerCase()))
+    .map((handle) => `@${handle}`)
+    .join(' ');
 }
 
 export function extractCandidates(text: string, opts?: ExtractOptions): string[] {
-  const source = opts?.stripLeadingMentions ? text.replace(/^(?:\s*@[A-Za-z0-9_]{1,30}\b)+/, '').trim() : text;
+  const prepared = text.replace(INVISIBLE, '').normalize('NFKC').replace(DANGEROUS_SCHEME, ' ');
+  const source = opts?.stripLeadingMentions ? peelLeadingMentions(prepared, opts.excludeHandles ?? []) : prepared;
   const excluded = new Set((opts?.excludeHandles ?? []).map((handle) => handle.replace(/^@/, '').toLowerCase()));
   const known = new Set((opts?.knownHandles ?? []).map((handle) => handle.replace(/^@/, '').toLowerCase()));
   const found: Array<{ index: number; value: string }> = [];

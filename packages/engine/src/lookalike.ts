@@ -275,14 +275,23 @@ function fullDomain(value: string): { host: string; tld: string | null } {
 /** Prefer the same TLD, then the smaller edit distance on the full domain (name plus TLD). */
 function compareDomainHits(input: NormalizedDomain, a: LookalikeHit, b: LookalikeHit): number {
   const left = (input.registrable ?? input.host).toLowerCase();
+  const inputBrand = compactFold(input.sld ?? '');
   const rank = (hit: LookalikeHit) => {
     const domain = fullDomain(hit.entry.value);
+    const parsed = parseDomainValue(hit.entry.value);
+    const officialBrand = compactFold(parsed?.sld ?? '');
+    const brandLen = officialBrand.length >= 4 && inputBrand.includes(officialBrand) ? officialBrand.length : 0;
     const sameTld = Boolean(input.publicSuffix && domain.tld && input.publicSuffix === domain.tld);
-    return { sameTld, distance: levenshtein(left, domain.host) };
+    // Affix leftovers such as "-login.com" sit closer to ".link" than to ".net".
+    // Compare the matched brand plus the input's real TLD instead, which is the same
+    // same-TLD-then-distance order used for a plain typosquat.
+    const compared = brandLen > 0 && input.publicSuffix ? `${(parsed?.sld ?? officialBrand).toLowerCase()}.${input.publicSuffix}` : left;
+    return { sameTld, brandLen, distance: levenshtein(compared, domain.host) };
   };
   const ar = rank(a);
   const br = rank(b);
   if (ar.sameTld !== br.sameTld) return ar.sameTld ? -1 : 1;
+  if (ar.brandLen !== br.brandLen) return br.brandLen - ar.brandLen;
   if (ar.distance !== br.distance) return ar.distance - br.distance;
   if (b.score !== a.score) return b.score - a.score;
   return a.entry.id.localeCompare(b.entry.id);

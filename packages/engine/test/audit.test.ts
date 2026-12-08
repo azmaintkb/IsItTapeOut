@@ -92,6 +92,41 @@ describe('audit regressions', () => {
     expect(verify('0x5ce033B2bFCa3Af30b3e8C8457DeaF776A8b695a', fixture).lookalike).toBe(false);
   });
 
+  it('ignores scriptable schemes, strips invisible characters, and reads full-width hosts', () => {
+    for (const input of [
+      'data:text/html,<a href=https://tapeout.net>',
+      'javascript:https://tapeout.net',
+      'vbscript:https://tapeout.net',
+      'file:///tmp/tapeout.net',
+    ]) {
+      expect(verify(input, registry).signals, input).toContain('unparseable');
+      expect(extractCandidates(input), input).toEqual([]);
+    }
+    expect(verify('ta\u200bpeout.net', registry).verdict).toBe('official');
+    expect(verify('ta\u200cpeout.net', registry).verdict).toBe('official');
+    expect(verify('ta\u200dpeout.net', registry).verdict).toBe('official');
+    expect(verify('ta\ufeffpeout.net', registry).verdict).toBe('official');
+    expect(verify('ta\u00adpeout.net', registry).verdict).toBe('official');
+    const wide = extractCandidates('请问ｔａｐｅｏｕｔ.ｎｅｔ');
+    expect(wide).toEqual(['tapeout.net']);
+    expect(verify(wide[0] ?? '', registry).verdict).toBe('official');
+    expect(verify('ｔａｐｅｏｕｔ.ｎｅｔ', registry).verdict).toBe('official');
+  });
+
+  it('names tapeout.net rather than tapeout.link for an affix lookalike', () => {
+    const login = verify('https://tapeout-login.com', registry);
+    expect(login.lookalike).toBe(true);
+    expect(login.resembledEntry?.value).toBe('tapeout.net');
+  });
+
+  it('keeps a handle that follows the bot mention', () => {
+    const opts = { excludeHandles: ['TapeVerify'], stripLeadingMentions: true };
+    expect(extractCandidates('@TapeVerify @TapeOutWorld', opts)).toEqual(['@TapeOutWorld']);
+    expect(extractCandidates('@TapeVerify @TapeOutWorId', opts)).toEqual(['@TapeOutWorId']);
+    expect(extractCandidates('@alice @TapeVerify @TapeOutWorId', opts)).toEqual(['@TapeOutWorId']);
+    expect(extractCandidates('@alice @TapeVerify is this legit? tape0ut.net', opts)).toEqual(['tape0ut.net']);
+  });
+
   it('leaves third-party curator notes off official replies and defangs the untrusted host', () => {
     const sites = tapeIndexSeed.records as TapeIndexSite[];
     const official = formatVerdict(attachTapeIndex(verify('https://tapeout.link', registry), sites), {

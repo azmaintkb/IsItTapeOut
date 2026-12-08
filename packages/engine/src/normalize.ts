@@ -135,9 +135,13 @@ function xHandleFromUrl(url: URL): string | null {
   return handle;
 }
 
+const INVISIBLE = /[\u200B-\u200D\uFEFF\u2060\u00AD]/g;
+
 export function normalize(input: string): NormalizedInput {
-  const raw = input.trim();
-  if (!raw) return unknown(raw);
+  const original = input.trim();
+  const raw = original.replace(INVISIBLE, '');
+  if (!raw) return unknown(original);
+  if (/^(?:data|javascript|vbscript|file):/i.test(raw)) return unknown(original);
 
   if (/^0x[a-fA-F0-9]{40}$/i.test(raw)) {
     const address = raw.toLowerCase();

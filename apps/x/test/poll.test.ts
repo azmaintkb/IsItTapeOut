@@ -157,7 +157,7 @@ describe('pollOnce', () => {
     expect(first.replied).toBe(0);
     expect(first.paused).toBe(true);
     expect(api.replies).toEqual([]);
-    expect(state.sinceId).toBe('330');
+    expect(state.sinceId).toBeUndefined();
     const second = await pollOnce({
       client: api,
       state,
@@ -243,5 +243,72 @@ describe('pollOnce', () => {
     await pollOnce({ client: flood, state: floodState, registry, botUserId: '1', botUsername: 'TapeVerify', dryRun: false });
     expect(flood.replies).toHaveLength(5);
     expect(floodState.sinceId).toBe('705');
+  });
+
+  it('checks a handle that follows the bot mention and does not name a reply-prefix user', async () => {
+    const cases = [
+      { text: '@TapeVerify @TapeOutWorld', expect: 'OFFICIAL' },
+      { text: '@TapeVerify @TapeOutWorId', expect: 'LOOKALIKE' },
+      { text: '@alice @TapeVerify @TapeOutWorId', expect: 'LOOKALIKE' },
+    ];
+    for (const [index, item] of cases.entries()) {
+      const api = client([{ id: String(800 + index), authorId: '7', text: item.text }], () => undefined);
+      const state = emptyXState();
+      const result = await pollOnce({
+        client: api,
+        state,
+        registry,
+        botUserId: '1',
+        botUsername: 'TapeVerify',
+        dryRun: false,
+      });
+      expect(result.replied, item.text).toBe(1);
+      expect(api.replies[0], item.text).toContain(item.expect);
+      expect(api.replies[0], item.text).not.toContain('alice');
+    }
+  });
+
+  it('does not advance past a mention paused for the daily cap', async () => {
+    const mentions = [1, 2, 3, 4].map((id) => ({
+      id: String(id),
+      authorId: '7',
+      text: '@TapeVerify https://tapeout.net',
+    }));
+    const seen: string[] = [];
+    const api = client([], () => undefined);
+    api.listMentions = async (sinceId?: string) => {
+      seen.push(sinceId ?? '');
+      return mentions.filter((mention) => !sinceId || BigInt(mention.id) > BigInt(sinceId));
+    };
+    const state = emptyXState();
+    const day = new Date('2026-12-08T00:00:00.000Z');
+    const first = await pollOnce({
+      client: api,
+      state,
+      registry,
+      botUserId: '1',
+      botUsername: 'TapeVerify',
+      dryRun: false,
+      dailySpendCapUsd: 0.02,
+      now: () => day,
+    });
+    expect(first.replied).toBe(1);
+    expect(first.paused).toBe(true);
+    expect(state.sinceId).toBe('1');
+    const next = new Date('2026-12-09T00:00:00.000Z');
+    const second = await pollOnce({
+      client: api,
+      state,
+      registry,
+      botUserId: '1',
+      botUsername: 'TapeVerify',
+      dryRun: false,
+      dailySpendCapUsd: 0.02,
+      now: () => next,
+    });
+    expect(second.replied).toBe(1);
+    expect(api.replies.map((reply) => reply.split(':')[0])).toEqual(['1', '2']);
+    expect(state.sinceId).toBe('2');
+    expect(seen).toEqual(['', '1']);
   });
 });
