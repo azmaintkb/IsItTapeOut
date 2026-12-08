@@ -15,7 +15,7 @@ It runs as one bot on Telegram and one bot on X. Both use the same registry and 
 
 `lookalike` is a flag on top of `unrelated`. It fires for homoglyphs, punycode/IDN, a one-character brand typo, an adjacent letter swap, a same-name different TLD (`tapeout.com`), an official domain buried in another host (`tapeout.net.evil.com`), a username decoy (`https://tapeout.net@evil.com`), and X handles such as `@TapeOutWorId` or `@TapeOutWorld_`.
 
-"Tape out" is a normal chip-design term. `tape-out.com`, a Wikipedia article about tape-out, and the word in a sentence are **not** lookalikes. Ordinary near-words such as `takeout.com` and `tapout.net` are not flagged either. Detection compares against official registry rows only, and only with those narrow rules.
+"Tape out" is a normal chip-design term. `tape-out.com`, a Wikipedia article about tape-out, and the word in a sentence are **not** lookalikes. A same-length substitution such as `takeout.com` is not flagged. A one-letter deletion such as `tapout.net` is. Detection compares against official registry rows only.
 
 Every registry row has an `https` source URL. Replies include it. Rows with `verified: false` are shown as unverified: open the source before trusting them.
 

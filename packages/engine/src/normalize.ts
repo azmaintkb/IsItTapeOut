@@ -97,8 +97,22 @@ function unknown(raw: string): NormalizedInput {
   return { kind: 'unknown', raw, display: raw };
 }
 
+const HOST_RE = /[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,62}[\p{L}\p{N}])?(?:\.[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,62}[\p{L}\p{N}])?)+/u;
+
+function clipTarget(raw: string): string {
+  const trimmed = raw.trim();
+  const url = trimmed.match(/https?:\/\/[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]*/i)?.[0];
+  if (url?.includes('.')) return url;
+  if (/[^\x00-\x7f]/.test(trimmed) || url) {
+    const host = trimmed.match(HOST_RE)?.[0];
+    if (host) return host;
+  }
+  return trimmed;
+}
+
 function toUrl(raw: string): URL | null {
-  const trimmed = raw.replace(/^[<('"]+/, '').replace(/[>),.;!?]+$/, '');
+  const cut = clipTarget(raw);
+  const trimmed = cut.replace(/^[<('"]+/, '').replace(/[>),.;!?]+$/, '');
   const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(trimmed) ? trimmed : `https://${trimmed}`;
   if (!/^https?:\/\//i.test(withScheme)) return null;
   try {
@@ -125,12 +139,12 @@ export function normalize(input: string): NormalizedInput {
   const raw = input.trim();
   if (!raw) return unknown(raw);
 
-  if (/^0x[a-fA-F0-9]{40}$/.test(raw)) {
+  if (/^0x[a-fA-F0-9]{40}$/i.test(raw)) {
     const address = raw.toLowerCase();
     return { kind: 'contract', raw, display: address, address };
   }
 
-  const at = raw.match(/^@([A-Za-z0-9_]{1,15})$/);
+  const at = raw.match(/^@([A-Za-z0-9_]{1,30})$/);
   if (at?.[1]) {
     return { kind: 'x_handle', raw, display: `@${at[1]}`, handle: at[1] };
   }

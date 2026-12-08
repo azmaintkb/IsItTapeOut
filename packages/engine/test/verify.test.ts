@@ -190,7 +190,8 @@ describe('verify', () => {
     expect(takeout.lookalike).toBe(false);
 
     const tapout = verify('https://tapout.net', fixture);
-    expect(tapout.lookalike).toBe(false);
+    expect(tapout.lookalike).toBe(true);
+    expect(tapout.resembledEntry?.value).toBe('tapeout.net');
   });
 
   it('flags a same-name TLD swap and a one-character transposition', () => {

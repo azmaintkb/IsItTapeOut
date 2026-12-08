@@ -16,6 +16,8 @@ export interface XState {
   /** UTC day YYYY-MM-DD the spend figure belongs to. */
   spendDate?: string;
   spentUsd?: number;
+  /** Replies already sent today, keyed by author id. Reset with the daily spend. */
+  authorCounts?: Record<string, number>;
 }
 
 export function emptyXState(): XState {

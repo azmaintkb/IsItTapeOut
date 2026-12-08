@@ -157,7 +157,7 @@ describe('pollOnce', () => {
     expect(first.replied).toBe(0);
     expect(first.paused).toBe(true);
     expect(api.replies).toEqual([]);
-    expect(state.sinceId).toBeUndefined();
+    expect(state.sinceId).toBe('330');
     const second = await pollOnce({
       client: api,
       state,
@@ -203,5 +203,45 @@ describe('pollOnce', () => {
     expect(result.replied).toBe(0);
     expect(api.replies).toEqual([]);
     expect(state.sinceId).toBe('500');
+  });
+
+  it('ignores a leading mention, skips a thanks with nothing to check, and caps one author', async () => {
+    const api = client(
+      [{ id: '610', authorId: '7', text: '@alice @TapeVerify is this legit? tape0ut.net' }],
+      () => undefined,
+    );
+    const state = emptyXState();
+    await pollOnce({ client: api, state, registry, botUserId: '1', botUsername: 'TapeVerify', dryRun: false });
+    expect(api.replies[0]).toContain('LOOKALIKE');
+    expect(api.replies[0]).not.toContain('alice');
+
+    const thanks = client([{ id: '611', authorId: '7', text: '@TapeVerify thanks' }], () => {
+      throw new Error('should not post');
+    });
+    const thanksState = emptyXState();
+    const skipped = await pollOnce({
+      client: thanks,
+      state: thanksState,
+      registry,
+      botUserId: '1',
+      botUsername: 'TapeVerify',
+      dryRun: false,
+    });
+    expect(skipped.replied).toBe(0);
+    expect(thanks.replies).toEqual([]);
+    expect(thanksState.sinceId).toBe('611');
+
+    const flood = client(
+      Array.from({ length: 6 }, (_, index) => ({
+        id: String(700 + index),
+        authorId: '9',
+        text: '@TapeVerify https://tapeout.net',
+      })),
+      () => undefined,
+    );
+    const floodState = emptyXState();
+    await pollOnce({ client: flood, state: floodState, registry, botUserId: '1', botUsername: 'TapeVerify', dryRun: false });
+    expect(flood.replies).toHaveLength(5);
+    expect(floodState.sinceId).toBe('705');
   });
 });

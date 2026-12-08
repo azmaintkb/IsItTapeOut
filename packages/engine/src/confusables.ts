@@ -8,6 +8,8 @@ const ZERO_WIDTH = /[\u200B-\u200D\uFEFF\u2060]/g;
 const CONFUSABLE: Record<string, string> = {
   '0': 'o',
   '1': 'l',
+  '3': 'e',
+  '4': 'a',
   '|': 'l',
   '!': 'l',
   i: 'l',
@@ -37,10 +39,11 @@ const CONFUSABLE: Record<string, string> = {
 };
 
 export function foldConfusable(input: string): string {
-  const folded = input.normalize('NFKC').toLowerCase().replace(ZERO_WIDTH, '');
+  const stripped = input.normalize('NFKD').replace(/\p{M}/gu, '');
+  const folded = stripped.normalize('NFKC').toLowerCase().replace(ZERO_WIDTH, '');
   let out = '';
   for (const ch of folded) out += CONFUSABLE[ch] ?? ch;
-  return out;
+  return out.replace(/rn/g, 'm').replace(/vv/g, 'w').replace(/cl/g, 'd');
 }
 
 export function skeletonHandle(handle: string): string {

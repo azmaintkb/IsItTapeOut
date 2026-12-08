@@ -211,4 +211,188 @@ describe('telegram commands without relying on bot_command entities', () => {
     expect(parseCommand('/verify@otherbot tapeout.net', 'tapeverifybot')).toBeNull();
     expect(parseCommand('hello', 'tapeverifybot')).toBeNull();
   });
+
+  it('reads a masked link, answers a bare DM, and stays quiet in a group', async () => {
+    const { sent, bot } = await rawHarness();
+    const masked = kindUpdate('message', 'Claim reward', 10, false) as unknown as {
+      message: { entities?: unknown[] };
+    };
+    masked.message.entities = [{ type: 'text_link', offset: 0, length: 12, url: 'https://tape0ut.net' }];
+    await bot.handleUpdate(masked as unknown as Update);
+    expect(sent[0]?.text).toContain('LOOKALIKE');
+    sent.length = 0;
+    await bot.handleUpdate(kindUpdate('message', 'hello', 11, false));
+    expect(sent[0]?.text).toContain('/verify');
+    expect(sent[0]?.text).not.toContain('UNRELATED');
+    sent.length = 0;
+    await bot.handleUpdate(kindUpdate('message', 'I bought 1.5 BNB today', 12, false));
+    expect(sent[0]?.text).not.toContain('UNRELATED');
+    expect(sent[0]?.text).not.toContain('1.5');
+    expect(sent[0]?.text).toContain('/verify');
+  });
+
+  it('keeps /verify order, disables previews, and checks the message being replied to', async () => {
+    const payloads: Array<Record<string, unknown>> = [];
+    const bot = createBot('123:dry-run', { registry, store: memoryStore() });
+    bot.botInfo = {
+      id: 100,
+      is_bot: true,
+      first_name: 'TapeVerify',
+      username: 'tapeverifybot',
+      can_join_groups: true,
+      can_read_all_group_messages: true,
+      supports_inline_queries: false,
+    };
+    bot.api.config.use(async (_prev, method, payload) => {
+      if (method === 'sendMessage') payloads.push(payload as Record<string, unknown>);
+      return {
+        ok: true as const,
+        result: { message_id: 1, date: 1, chat: { id: 7, type: 'private' as const, first_name: 'Ada' }, text: '' },
+      };
+    });
+    await bot.handleUpdate(kindUpdate('message', '/verify tape0ut.net tapeout.net', 20, true));
+    const body = String(payloads[0]?.text ?? '');
+    expect(body.indexOf('LOOKALIKE')).toBeLessThan(body.indexOf('OFFICIAL'));
+    expect(payloads[0]?.link_preview_options).toEqual({ is_disabled: true });
+    payloads.length = 0;
+    const reply = kindUpdate('message', '/verify', 21, true) as unknown as { message: Record<string, unknown> };
+    reply.message.reply_to_message = {
+      message_id: 3,
+      date: 1,
+      chat: { id: 7, type: 'private', first_name: 'Ada' },
+      text: 'https://tape0ut.net',
+    };
+    await bot.handleUpdate(reply as unknown as Update);
+    expect(String(payloads[0]?.text ?? '')).toContain('LOOKALIKE');
+  });
+});
+
+describe('telegram audit gaps', () => {
+  it('ignores a group hello, a bot command, and a non-admin language change', async () => {
+    const store = memoryStore();
+    const sent: string[] = [];
+    const bot = createBot('123:dry-run', { registry, store, isAdmin: async () => false });
+    bot.botInfo = {
+      id: 100,
+      is_bot: true,
+      first_name: 'TapeVerify',
+      username: 'tapeverifybot',
+      can_join_groups: true,
+      can_read_all_group_messages: true,
+      supports_inline_queries: false,
+    };
+    bot.api.config.use(async (_prev, method, payload) => {
+      const body = payload as { text?: string; reply_parameters?: { message_id: number } };
+      if (method === 'sendMessage' && body.text) sent.push(body.text);
+      return { ok: true as const, result: { message_id: 1, date: 1, chat: { id: 1, type: 'private' as const, first_name: 'Ada' }, text: '' } };
+    });
+    const group = {
+      update_id: 1,
+      message: {
+        message_id: 1,
+        date: 1,
+        chat: { id: -100, type: 'supergroup' as const, title: 'Tape' },
+        from: { id: 42, is_bot: false, first_name: 'Ada' },
+        text: 'hello',
+      },
+    };
+    await bot.handleUpdate(group);
+    expect(sent).toEqual([]);
+    await bot.handleUpdate({
+      update_id: 2,
+      message: {
+        message_id: 2,
+        date: 1,
+        chat: { id: -100, type: 'supergroup', title: 'Tape' },
+        from: { id: 99, is_bot: true, first_name: 'Other' },
+        text: '/verify https://tape0ut.net',
+        entities: [{ type: 'bot_command', offset: 0, length: 7 }],
+      },
+    });
+    expect(sent).toEqual([]);
+    await bot.handleUpdate({
+      update_id: 3,
+      message: {
+        message_id: 3,
+        date: 1,
+        chat: { id: -100, type: 'supergroup', title: 'Tape' },
+        from: { id: 42, is_bot: false, first_name: 'Ada' },
+        text: '/lang zh',
+        entities: [{ type: 'bot_command', offset: 0, length: 5 }],
+      },
+    });
+    expect(sent[0]).toContain('Only group admins');
+  });
+
+  it('checks an edited caption and replies to the offending group message', async () => {
+    const store = memoryStore();
+    store.setAuto(-100, true);
+    const payloads: Array<Record<string, unknown>> = [];
+    const bot = createBot('123:dry-run', { registry, store, isAdmin: async () => true });
+    bot.botInfo = {
+      id: 100,
+      is_bot: true,
+      first_name: 'TapeVerify',
+      username: 'tapeverifybot',
+      can_join_groups: true,
+      can_read_all_group_messages: true,
+      supports_inline_queries: false,
+    };
+    bot.api.config.use(async (_prev, method, payload) => {
+      if (method === 'sendMessage') payloads.push(payload as Record<string, unknown>);
+      return { ok: true as const, result: { message_id: 9, date: 1, chat: { id: -100, type: 'supergroup' as const, title: 'Tape' }, text: '' } };
+    });
+    await bot.handleUpdate({
+      update_id: 4,
+      edited_message: {
+        message_id: 8,
+        date: 1,
+        edit_date: 2,
+        chat: { id: -100, type: 'supergroup', title: 'Tape' },
+        from: { id: 42, is_bot: false, first_name: 'Ada' },
+        caption: 'https://tape0ut.net',
+        photo: [],
+      },
+    } as unknown as Update);
+    expect(String(payloads[0]?.text ?? '')).toContain('LOOKALIKE');
+    expect(payloads[0]?.reply_parameters).toEqual({ message_id: 8 });
+  });
+
+  it('lets an anonymous admin toggle auto-check and drops the 16th reply in a minute', async () => {
+    const store = memoryStore();
+    const sent: string[] = [];
+    const bot = createBot('123:dry-run', { registry, store, isAdmin: async () => false });
+    bot.botInfo = {
+      id: 100,
+      is_bot: true,
+      first_name: 'TapeVerify',
+      username: 'tapeverifybot',
+      can_join_groups: true,
+      can_read_all_group_messages: true,
+      supports_inline_queries: false,
+    };
+    bot.api.config.use(async (_prev, method, payload) => {
+      const body = payload as { text?: string };
+      if (method === 'sendMessage' && body.text) sent.push(body.text);
+      return { ok: true as const, result: { message_id: sent.length, date: 1, chat: { id: 1, type: 'private' as const, first_name: 'Ada' }, text: '' } };
+    });
+    await bot.handleUpdate({
+      update_id: 1,
+      message: {
+        message_id: 1,
+        date: 1,
+        chat: { id: -100, type: 'supergroup', title: 'Tape' },
+        from: { id: 1_087_968_824, is_bot: true, first_name: 'Group', username: 'GroupAnonymousBot' },
+        sender_chat: { id: -100, type: 'supergroup', title: 'Tape' },
+        text: '/autocheck on',
+        entities: [{ type: 'bot_command', offset: 0, length: 10 }],
+      },
+    } as unknown as Update);
+    expect(sent[0]).toContain('Auto-check is on');
+    sent.length = 0;
+    for (let i = 0; i < 16; i++) {
+      await bot.handleUpdate(kindUpdate('message', 'hello', 100 + i, false));
+    }
+    expect(sent).toHaveLength(15);
+  });
 });

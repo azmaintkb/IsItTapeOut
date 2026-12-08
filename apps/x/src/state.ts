@@ -10,6 +10,12 @@ export function loadXState(file: string): XState {
       repliedIds: Array.isArray(parsed.repliedIds) ? parsed.repliedIds.filter((id) => typeof id === 'string') : [],
       spendDate: typeof parsed.spendDate === 'string' ? parsed.spendDate : undefined,
       spentUsd: typeof parsed.spentUsd === 'number' ? parsed.spentUsd : 0,
+      authorCounts:
+        parsed.authorCounts && typeof parsed.authorCounts === 'object'
+          ? Object.fromEntries(
+              Object.entries(parsed.authorCounts).filter((entry): entry is [string, number] => typeof entry[1] === 'number'),
+            )
+          : {},
     };
   } catch {
     return emptyXState();
@@ -24,5 +30,6 @@ export function saveXState(file: string, state: XState): void {
   };
   if (state.sinceId) body.sinceId = state.sinceId;
   if (state.spendDate) body.spendDate = state.spendDate;
+  if (state.authorCounts && Object.keys(state.authorCounts).length > 0) body.authorCounts = state.authorCounts;
   writeFileSync(file, `${JSON.stringify(body, null, 2)}\n`);
 }

@@ -159,6 +159,27 @@ export function verify(input: string, registry: RegistryBundle): VerifyResult {
     };
   }
 
+  if (normalized.kind === 'contract') {
+    const hex = normalized.address.slice(2);
+    for (const entry of registry.entries) {
+      if (entry.type !== 'contract' || entry.category !== 'official') continue;
+      const other = entry.value.toLowerCase().replace(/^0x/, '');
+      if (other.length !== 40 || other === hex) continue;
+      if (hex.slice(0, 6) === other.slice(0, 6) && hex.slice(-4) === other.slice(-4)) {
+        return {
+          verdict: 'unrelated',
+          lookalike: true,
+          matchedEntry: null,
+          resembledEntry: entry,
+          reasons: [`Lookalike of ${entry.name}: same first 6 and last 4 hex digits, different middle.`],
+          signals: ['confusable'],
+          sources: [entry.source_url],
+          normalized,
+        };
+      }
+    }
+  }
+
   if (normalized.kind === 'domain' || normalized.kind === 'x_handle') {
     const look = detectLookalike(normalized, registry.entries);
     if (look) {

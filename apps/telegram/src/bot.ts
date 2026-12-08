@@ -20,8 +20,21 @@ export interface TelegramDeps {
   isAdmin?: (chatId: number, userId: number, chatType: string) => Promise<boolean>;
 }
 
+const ANONYMOUS_ADMIN_ID = 1_087_968_824;
+const CHAT_LIMIT = 15;
+
+interface IncomingMessage {
+  text?: string;
+  caption?: string;
+  entities?: Array<{ type: string; url?: string }>;
+  caption_entities?: Array<{ type: string; url?: string }>;
+  reply_to_message?: IncomingMessage;
+  message_id?: number;
+  sender_chat?: { id: number };
+}
+
 function messageText(ctx: Context): string {
-  return incoming(ctx)?.text ?? '';
+  return visibleText(payloadMessage(ctx));
 }
 
 function langFor(store: Store, chatId: number, text: string): Lang {
@@ -33,12 +46,35 @@ function logLine(line: string): void {
   console.log(`${new Date().toISOString()} ${line}`);
 }
 
-/** The incoming message for normal, business, and guest updates (ctx.message is undefined for guest updates). */
-function incoming(ctx: Context): { text: string } | null {
-  if (ctx.update.message) return { text: ctx.update.message.text ?? '' };
-  if (ctx.update.business_message) return { text: ctx.update.business_message.text ?? '' };
-  if (ctx.update.guest_message) return { text: ctx.update.guest_message.text ?? '' };
-  return null;
+function payloadMessage(ctx: Context): IncomingMessage | null {
+  const update = ctx.update as {
+    message?: IncomingMessage;
+    edited_message?: IncomingMessage;
+    business_message?: IncomingMessage;
+    guest_message?: IncomingMessage;
+  };
+  return update.message ?? update.edited_message ?? update.business_message ?? update.guest_message ?? null;
+}
+
+function entityUrls(message: IncomingMessage | null | undefined): string[] {
+  if (!message) return [];
+  const entities = [...(message.entities ?? []), ...(message.caption_entities ?? [])];
+  return entities.flatMap((entity) => (entity.type === 'text_link' && entity.url ? [entity.url] : []));
+}
+
+function visibleText(message: IncomingMessage | null | undefined): string {
+  if (!message) return '';
+  return [message.text ?? '', message.caption ?? '', ...entityUrls(message)].filter(Boolean).join('\n');
+}
+
+function commandText(message: IncomingMessage | null | undefined): string {
+  return (message?.text ?? message?.caption ?? '').trim();
+}
+
+function isAnonymousAdmin(ctx: Context): boolean {
+  if (ctx.from?.id === ANONYMOUS_ADMIN_ID) return true;
+  const message = payloadMessage(ctx);
+  return Boolean(message?.sender_chat && ctx.chat && message.sender_chat.id === ctx.chat.id);
 }
 
 /**
@@ -73,8 +109,8 @@ export function createBot(token: string, deps: TelegramDeps): Bot {
   // Per-update logging: update kind, chat type, command name only (no message text).
   bot.use(async (ctx, next) => {
     const kinds = Object.keys(ctx.update).filter((key) => key !== 'update_id');
-    const inc = incoming(ctx);
-    const parsed = inc ? parseCommand(inc.text, ctx.me.username) : null;
+    const message = payloadMessage(ctx);
+    const parsed = message ? parseCommand(commandText(message), ctx.me.username) : null;
     const chatType = ctx.chat?.type ?? '-';
     logLine(
       `telegram update ${ctx.update.update_id}: kind=${kinds.join(',') || '-'} chat=${chatType}` +
@@ -105,7 +141,7 @@ export function createBot(token: string, deps: TelegramDeps): Bot {
   });
 
   /** Reply, routing guest-mode updates through answerGuestQuery (sendMessage cannot answer those). */
-  async function respond(ctx: Context, text: string): Promise<void> {
+  async function respond(ctx: Context, text: string, replyToOffending = false): Promise<void> {
     const guestQueryId = ctx.update.guest_message?.guest_query_id;
     if (ctx.update.guest_message && guestQueryId) {
       await ctx.api.answerGuestQuery(guestQueryId, {
@@ -116,21 +152,44 @@ export function createBot(token: string, deps: TelegramDeps): Bot {
       });
       return;
     }
-    await ctx.reply(text);
+    const messageId = payloadMessage(ctx)?.message_id;
+    await ctx.reply(text, {
+      link_preview_options: { is_disabled: true },
+      ...(replyToOffending && messageId ? { reply_parameters: { message_id: messageId } } : {}),
+    });
   }
 
   const sites = deps.tapeIndex ?? [];
+  const knownHandles = deps.registry.entries.filter((entry) => entry.type === 'x_handle').map((entry) => entry.value);
+  const recent = new Map<number, number[]>();
+
+  function overLimit(chatId: number): boolean {
+    const now = Date.now();
+    const hits = (recent.get(chatId) ?? []).filter((at) => now - at < 60_000);
+    if (hits.length >= CHAT_LIMIT) {
+      recent.set(chatId, hits);
+      return true;
+    }
+    hits.push(now);
+    recent.set(chatId, hits);
+    return false;
+  }
 
   async function handleVerify(ctx: Context, arg: string): Promise<void> {
     const chatId = ctx.chat?.id ?? 0;
     const lang = langFor(deps.store, chatId, messageText(ctx));
-    if (!arg) {
+    const quoted = visibleText(payloadMessage(ctx)?.reply_to_message);
+    const source = arg || quoted;
+    if (!source) {
       await respond(ctx, formatNoTarget(lang));
       return;
     }
-    const candidates = extractCandidates(arg);
-    const inputs = candidates.length > 0 ? candidates : [arg];
-    const results = inputs.map((input) => attachTapeIndex(verify(input, deps.registry), sites));
+    const candidates = extractCandidates(source, { knownHandles });
+    if (candidates.length === 0) {
+      await respond(ctx, formatNoTarget(lang));
+      return;
+    }
+    const results = candidates.map((input) => attachTapeIndex(verify(input, deps.registry), sites));
     await respond(ctx, formatVerdicts(results, { lang, channel: 'telegram' }));
   }
 
@@ -145,15 +204,24 @@ export function createBot(token: string, deps: TelegramDeps): Bot {
   }
 
   async function handleLang(ctx: Context, rawArg: string): Promise<void> {
-    const chatId = ctx.chat?.id ?? 0;
+    const chat = ctx.chat;
+    const chatId = chat?.id ?? 0;
     const arg = rawArg.trim().toLowerCase();
+    const lang = langFor(deps.store, chatId, messageText(ctx));
+    if ((arg === 'zh' || arg === 'en') && chat && chat.type !== 'private') {
+      const from = ctx.from;
+      const allowed = Boolean(from) && (isAnonymousAdmin(ctx) || (await isAdmin(chat.id, from!.id, chat.type)));
+      if (!allowed) {
+        await respond(ctx, lang === 'zh' ? '只有群管理员可以设置群语言。' : 'Only group admins can set the group language.');
+        return;
+      }
+    }
     if (arg === 'zh' || arg === 'en') {
       deps.store.setLang(chatId, arg);
       await respond(ctx, arg === 'zh' ? '语言已设为简体中文。' : 'Language set to English.');
       return;
     }
     const current = deps.store.getLang(chatId);
-    const lang = langFor(deps.store, chatId, messageText(ctx));
     if (lang === 'zh') {
       await respond(
         ctx,
@@ -191,7 +259,7 @@ export function createBot(token: string, deps: TelegramDeps): Bot {
       );
       return;
     }
-    const allowed = await isAdmin(chat.id, from.id, chat.type);
+    const allowed = isAnonymousAdmin(ctx) || (await isAdmin(chat.id, from.id, chat.type));
     if (!allowed) {
       await respond(ctx, lang === 'zh' ? '只有群管理员可以开关自动检查。' : 'Only group admins can change auto-check.');
       return;
@@ -212,10 +280,14 @@ export function createBot(token: string, deps: TelegramDeps): Bot {
   // One handler for normal, business, and guest text updates. Commands are parsed from the
   // text itself, so they work even when Telegram did not attach a bot_command entity and
   // for guest-mode updates (grammY's bot.command() only looks at ctx.message/channelPost).
-  bot.on(['message:text', 'business_message:text', 'guest_message:text'], async (ctx) => {
+  bot.on(
+    ['message:text', 'message:caption', 'edited_message:text', 'edited_message:caption', 'business_message:text', 'guest_message:text'],
+    async (ctx) => {
     const chat = ctx.chat;
+    if (chat && overLimit(chat.id)) return;
+    if (ctx.from?.is_bot && ctx.from.id !== ANONYMOUS_ADMIN_ID) return;
     const text = messageText(ctx);
-    const parsed = parseCommand(text, ctx.me.username);
+    const parsed = parseCommand(commandText(payloadMessage(ctx)), ctx.me.username);
 
     if (parsed) {
       switch (parsed.command) {
@@ -255,25 +327,30 @@ export function createBot(token: string, deps: TelegramDeps): Bot {
     if (ctx.from?.is_bot) return;
 
     if (chat.type === 'private') {
-      // Private chat: a plain link / @handle / address is checked directly.
-      const candidates = extractCandidates(text);
-      if (candidates.length === 0) return;
+      const candidates = extractCandidates(text, { knownHandles });
       const lang = langFor(deps.store, chat.id, text);
+      if (candidates.length === 0) {
+        await respond(
+          ctx,
+          lang === 'zh' ? '把链接、@账号、tape:// 地址或合约发过来即可。也可以用 /verify。' : 'Send a link, @handle, tape:// address, or contract. /verify works too.',
+        );
+        return;
+      }
       const results = candidates.map((item) => attachTapeIndex(verify(item, deps.registry), sites));
       await respond(ctx, formatVerdicts(results, { lang, channel: 'telegram' }));
       return;
     }
 
-    // Groups: optional auto-check, replies only to lookalikes and known scams.
     if (!deps.store.getAuto(chat.id)) return;
-    const candidates = extractCandidates(text);
+    const candidates = extractCandidates(text, { knownHandles });
     if (candidates.length === 0) return;
     const alerting = candidates.map((item) => attachTapeIndex(verify(item, deps.registry), sites)).filter(isAlerting);
     if (alerting.length === 0) return;
     const lang = langFor(deps.store, chat.id, text);
     const header = lang === 'zh' ? '自动检查' : 'Auto-check';
-    await respond(ctx, `${header}\n${formatVerdicts(alerting, { lang, channel: 'telegram' })}`);
-  });
+    await respond(ctx, `${header}\n${formatVerdicts(alerting, { lang, channel: 'telegram' })}`, true);
+  },
+  );
 
   bot.catch((error) => {
     const inner = error.error;

@@ -16,7 +16,9 @@ export function rollSpend(state: XState, now = new Date()): void {
   if (state.spendDate !== day) {
     state.spendDate = day;
     state.spentUsd = 0;
+    state.authorCounts = {};
   }
+  if (!state.authorCounts) state.authorCounts = {};
   if (state.spentUsd == null || Number.isNaN(state.spentUsd)) state.spentUsd = 0;
 }
 

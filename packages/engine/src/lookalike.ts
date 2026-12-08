@@ -17,6 +17,13 @@ const AFFIXES = [
   'app',
   'help',
   'service',
+  'bem',
+  'token',
+  'protocol',
+  'dao',
+  'finance',
+  'my',
+  'real',
 ];
 
 const SIGNAL_SCORE: Record<ReasonSignal, number> = {
@@ -83,7 +90,25 @@ function pushHit(hits: LookalikeHit[], entry: RegistryEntry, signal: ReasonSigna
 
 function hasAffix(input: string, official: string): boolean {
   if (!input || !official || input === official) return false;
-  return AFFIXES.some((affix) => input === official + affix || input === affix + official);
+  return AFFIXES.some((affix) => {
+    const folded = compactFold(affix);
+    return input === official + folded || input === folded + official;
+  });
+}
+
+/** One inserted or deleted character. Same-length substitutions (takeout/tapeout) are not included. */
+function isMissingLetter(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) !== 1) return false;
+  const [shorter, longer] = a.length < b.length ? [a, b] : [b, a];
+  if (shorter.length < 6) return false;
+  let i = 0;
+  let skipped = false;
+  for (let j = 0; j < longer.length && i < shorter.length; j++) {
+    if (shorter[i] === longer[j]) i += 1;
+    else if (!skipped) skipped = true;
+    else return false;
+  }
+  return i === shorter.length;
 }
 
 function officialDomains(entries: RegistryEntry[]): OfficialDomain[] {
@@ -102,11 +127,16 @@ function domainHits(input: NormalizedDomain, domains: OfficialDomain[]): Lookali
   const foldedLabels = input.labels.map((label) => foldConfusable(label));
 
   if (input.userinfo) {
-    const bait = decode(input.userinfo).toLowerCase();
-    for (const off of domains) {
-      const host = off.parsed.host;
-      if (bait === host || bait.endsWith(`.${host}`) || bait.startsWith(`${host}.`) || bait.startsWith(`${host}@`)) {
-        pushHit(hits, off.entry, 'userinfo_decoy');
+    const parts = decode(input.userinfo)
+      .toLowerCase()
+      .split(/[:@]/)
+      .filter(Boolean);
+    for (const bait of parts) {
+      for (const off of domains) {
+        const host = off.parsed.host;
+        if (bait === host || bait.endsWith(`.${host}`) || bait.startsWith(`${host}.`)) {
+          pushHit(hits, off.entry, 'userinfo_decoy');
+        }
       }
     }
   }
@@ -144,13 +174,33 @@ function domainHits(input: NormalizedDomain, domains: OfficialDomain[]): Lookali
     if (off.parsed.isApex && !off.parsed.pathPrefix && input.sld && off.parsed.sld) {
       const a = compactFold(input.sld);
       const b = compactFold(off.parsed.sld);
+      const hostPlain = compactFold(off.parsed.host);
       if (a === b && input.sld.toLowerCase() === off.parsed.sld.toLowerCase() && input.registrable !== off.parsed.registrable) {
         pushHit(hits, off.entry, 'tld_swap');
       }
-      if (a.startsWith('tape') && b.startsWith('tape') && a !== b && levenshtein(a, b) === 1) {
-        pushHit(hits, off.entry, 'edit_distance');
-      }
+      if (isMissingLetter(a, b)) pushHit(hits, off.entry, 'edit_distance');
       if (hasAffix(a, b)) pushHit(hits, off.entry, 'affix');
+      if (
+        b.length >= 6 &&
+        a !== b &&
+        (a.includes(b) || (hostPlain.length >= 6 && a.includes(hostPlain)))
+      ) {
+        pushHit(hits, off.entry, 'affix');
+      }
+    }
+
+    if (off.parsed.sld && input.registrable !== off.parsed.registrable) {
+      const brand = compactFold(off.parsed.sld);
+      if (brand.length >= 6) {
+        for (const label of input.labels) {
+          if (input.sld && label.toLowerCase() === input.sld.toLowerCase()) continue;
+          const folded = compactFold(label);
+          if (folded === brand || (folded.includes(brand) && folded.length > brand.length)) {
+            pushHit(hits, off.entry, 'embedded_domain');
+            break;
+          }
+        }
+      }
     }
   }
 
@@ -191,24 +241,27 @@ function handleHits(input: NormalizedHandle, entries: RegistryEntry[]): Lookalik
     // Community handles only take homoglyphs and separator tricks. A one-character
     // edit or a short suffix would flag real builders whose names already sit close together.
     if (strict) continue;
-    if (
-      skeleton.startsWith(listedSkeleton) &&
-      listedSkeleton.length >= 6 &&
-      skeleton.length - listedSkeleton.length >= 1 &&
-      skeleton.length - listedSkeleton.length <= 2
-    ) {
-      pushHit(hits, entry, 'handle_suffix');
+    if (listedSkeleton.length >= 5 && levenshtein(skeleton, listedSkeleton) === 1) {
+      pushHit(hits, entry, 'handle_edit');
       continue;
     }
-    if (
-      skeleton.includes('tapeout') &&
-      levenshtein(skeleton, listedSkeleton) === 1 &&
-      Math.abs(skeleton.length - listedSkeleton.length) <= 1
-    ) {
-      pushHit(hits, entry, 'handle_edit');
+    if (listedSkeleton.length >= 5 && isAdjacentTransposition(skeleton, listedSkeleton)) {
+      pushHit(hits, entry, 'transposition');
+      continue;
     }
+    if (officialHandleAffix(skeleton, listedSkeleton)) pushHit(hits, entry, 'affix');
   }
   return hits;
+}
+
+function officialHandleAffix(skeleton: string, listed: string): boolean {
+  for (const affix of AFFIXES) {
+    const folded = compactFold(affix);
+    if (!folded) continue;
+    if (skeleton === listed + folded || skeleton === folded + listed) return true;
+    if (listed.startsWith('tapeout') && (skeleton === `tapeout${folded}` || skeleton === `${folded}tapeout`)) return true;
+  }
+  return false;
 }
 
 function fullDomain(value: string): { host: string; tld: string | null } {

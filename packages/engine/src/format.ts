@@ -11,9 +11,37 @@ export function resolveLang(preference: Lang | null | undefined, text: string): 
 }
 
 export function limitForX(text: string): string {
-  const chars = [...text];
-  if (chars.length <= X_LIMIT) return text;
-  return `${chars.slice(0, X_LIMIT - 1).join('')}…`;
+  return limitWeighted(text, X_LIMIT);
+}
+
+/** X counts CJK and emoji as two characters. */
+export function xWeight(text: string): number {
+  let total = 0;
+  for (const ch of text) {
+    const cp = ch.codePointAt(0) ?? 0;
+    const wide = cp > 0x2e7f || /\p{Extended_Pictographic}/u.test(ch);
+    total += wide ? 2 : 1;
+  }
+  return total;
+}
+
+export function limitWeighted(text: string, limit = X_LIMIT): string {
+  let out = '';
+  let used = 0;
+  for (const ch of text) {
+    const weight = xWeight(ch);
+    if (used + weight > limit) return used + 1 > limit ? out : `${out}…`;
+    out += ch;
+    used += weight;
+  }
+  return out;
+}
+
+export function defangHosts(text: string): string {
+  return text
+    .split('\n')
+    .map((line) => (/^(Source:|来源：)/.test(line) ? line : line.replace(/([A-Za-z0-9-])\.([A-Za-z0-9-])/g, '$1[.]')))
+    .join('\n');
 }
 
 /** Break hostname dots so X does not turn the reply into a $0.20 link post. */
@@ -123,8 +151,15 @@ function sourceLine(result: VerifyResult, lang: Lang): string | null {
   return lang === 'zh' ? `来源：${source}` : `Source: ${source}`;
 }
 
-function formatTelegram(result: VerifyResult, lang: Lang): string {
+function shownTarget(result: VerifyResult, channel: Channel): string {
   const target = targetOf(result);
+  if (channel !== 'telegram') return target;
+  if (result.verdict === 'official' || result.verdict === 'community') return target;
+  return target.replace(/\./g, '[.]');
+}
+
+function formatTelegram(result: VerifyResult, lang: Lang): string {
+  const target = shownTarget(result, 'telegram');
   const entry = result.matchedEntry;
   const lines: string[] = [];
   const caveat = unverified(result);
@@ -214,7 +249,7 @@ function formatTelegram(result: VerifyResult, lang: Lang): string {
     );
   }
 
-  const curator = tapeIndexLine(result, lang);
+  const curator = result.verdict === 'official' ? null : tapeIndexLine(result, lang);
   if (curator) lines.push(curator);
   const source = sourceLine(result, lang);
   if (source) lines.push(source);
@@ -274,12 +309,15 @@ function formatX(result: VerifyResult, lang: Lang, includeLinks: boolean): strin
         : `➖ UNRELATED: ${target} is not in the TapeOut registry.`;
   }
 
-  const longCurator = includeLinks ? tapeIndexLine(result, lang) : null;
-  const shortCurator = tapeIndexLine(result, lang, true);
+  const showCurator = result.verdict !== 'official';
+  const longCurator = includeLinks && showCurator ? tapeIndexLine(result, lang) : null;
+  const shortCurator = showCurator ? tapeIndexLine(result, lang, true) : null;
   const full = [body, includeLinks ? longCurator : shortCurator, sourceBit].filter(Boolean).join(' ');
   const medium = [body, shortCurator, sourceBit].filter(Boolean).join(' ');
-  const chosen = [...full].length <= X_LIMIT ? full : [...medium].length <= X_LIMIT ? medium : limitForX([body, sourceBit].filter(Boolean).join(' '));
-  return includeLinks ? chosen : breakLinkText(chosen);
+  const chosen =
+    xWeight(full) <= X_LIMIT ? full : xWeight(medium) <= X_LIMIT ? medium : limitWeighted([body, sourceBit].filter(Boolean).join(' '));
+  const safe = chosen.replace(/@/g, '＠');
+  return includeLinks ? limitWeighted(safe) : limitWeighted(breakLinkText(safe));
 }
 
 export function formatVerdict(result: VerifyResult, opts: { lang: Lang; channel: Channel; includeLinks?: boolean }): string {
@@ -295,15 +333,21 @@ export function formatVerdicts(
       ? '没有找到要核对的网站或 @账号。'
       : 'No URL or @handle found to check.';
   }
-  const rendered = results.map((result) => formatVerdict(result, opts));
-  if (results.length === 1) {
-    return opts.channel === 'x' ? limitForX(rendered[0] ?? '') : (rendered[0] ?? '');
+  const shown = results.slice(0, 10);
+  const rendered = shown.map((result) => formatVerdict(result, opts));
+  const more =
+    results.length > shown.length
+      ? opts.lang === 'zh'
+        ? `\n另有 ${results.length - shown.length} 项未展开。`
+        : `\n+${results.length - shown.length} more`
+      : '';
+  if (shown.length === 1 && !more) {
+    return opts.channel === 'x' ? limitWeighted(rendered[0] ?? '') : (rendered[0] ?? '');
   }
-  if (opts.channel === 'x') {
-    return limitForX(rendered.join('\n'));
-  }
+  if (opts.channel === 'x') return limitWeighted(`${rendered.join('\n')}${more}`);
   const header = opts.lang === 'zh' ? `共检查 ${results.length} 项` : `Checked ${results.length} items`;
-  return `${header}\n\n${rendered.join('\n\n')}`;
+  const body = `${header}\n\n${rendered.join('\n\n')}${more}`;
+  return body.length > 4000 ? `${body.slice(0, 3990)}…` : body;
 }
 
 export function formatHelp(lang: Lang): string {

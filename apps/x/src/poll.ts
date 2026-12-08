@@ -44,6 +44,8 @@ function idLess(a: string, b: string): boolean {
   }
 }
 
+const AUTHOR_REPLY_CAP = 5;
+
 function remember(state: XState, id: string, replied: boolean): void {
   if (replied && !state.repliedIds.includes(id)) state.repliedIds.push(id);
   if (state.repliedIds.length > 2000) state.repliedIds.splice(0, state.repliedIds.length - 2000);
@@ -96,9 +98,23 @@ export async function pollOnce(opts: PollOptions): Promise<PollSummary> {
 
     const blob = [mention.text, mention.referencedText ?? ''].filter(Boolean).join('\n');
     const lang = detectLang(blob);
+    const knownHandles = opts.registry.entries.filter((entry) => entry.type === 'x_handle').map((entry) => entry.value);
     const candidates = extractCandidates(blob, {
       excludeHandles: opts.botUsername ? [opts.botUsername] : [],
+      knownHandles,
+      stripLeadingMentions: true,
     });
+    if (candidates.length === 0) {
+      log(`skip ${mention.id}: no url or handle`);
+      finish(mention, false);
+      continue;
+    }
+    const sentByAuthor = opts.state.authorCounts?.[mention.authorId] ?? 0;
+    if (sentByAuthor >= AUTHOR_REPLY_CAP) {
+      log(`skip ${mention.id}: author ${mention.authorId} already has ${sentByAuthor} replies today`);
+      finish(mention, false);
+      continue;
+    }
     const results = candidates.map((input) => attachTapeIndex(verify(input, opts.registry), opts.tapeIndex ?? []));
     let reply = formatVerdicts(results, { lang, channel: 'x', includeLinks });
     if (!includeLinks) reply = breakLinkText(reply);
@@ -107,9 +123,9 @@ export async function pollOnce(opts: PollOptions): Promise<PollSummary> {
     if (!opts.dryRun && spent() + cost > cap) {
       log(`X daily cap reached ($${spent().toFixed(3)} of $${cap.toFixed(2)}). Not posting to ${mention.id}.`);
       paused = true;
+      finish(mention, false);
       break;
     }
-
     try {
       if (opts.dryRun) {
         log(`dry-run reply to ${mention.id}: ${reply.replaceAll('\n', ' | ')} (est $${cost.toFixed(3)})`);
@@ -119,6 +135,8 @@ export async function pollOnce(opts: PollOptions): Promise<PollSummary> {
         opts.persist?.(opts.state);
         log(`replied to ${mention.id} (est $${cost.toFixed(3)}, day $${spent().toFixed(3)})`);
       }
+      if (!opts.state.authorCounts) opts.state.authorCounts = {};
+      opts.state.authorCounts[mention.authorId] = sentByAuthor + 1;
       finish(mention, true);
     } catch (error) {
       if (error instanceof RateLimitError) throw error;
