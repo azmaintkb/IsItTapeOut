@@ -129,7 +129,7 @@ describe('audit regressions', () => {
 
   it('leaves third-party curator notes off official replies and defangs the untrusted host', () => {
     const sites = tapeIndexSeed.records as TapeIndexSite[];
-    const official = formatVerdict(attachTapeIndex(verify('https://tapeout.link', registry), sites), {
+    const official = formatVerdict(attachTapeIndex(verify('https://tapeout.net', registry), sites), {
       lang: 'en',
       channel: 'telegram',
     });

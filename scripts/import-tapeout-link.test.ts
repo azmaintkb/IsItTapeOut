@@ -37,22 +37,24 @@ const current: RegistryEntry[] = [
 ];
 
 describe('tapeout.link importer', () => {
-  it('proposes official only from the Official section and does not rewrite conflicts', () => {
+  it('proposes every tapeout.link section as community and does not rewrite conflicts', () => {
     const hits = parseTapeoutLinkHtml(html);
-    expect(hits.find((hit) => hit.value === 'tapeout.net')?.category).toBe('official');
+    expect(hits.find((hit) => hit.value === 'tapeout.net')?.category).toBe('community');
     expect(hits.find((hit) => hit.value === 'Blonskr')?.type).toBe('x_handle');
+    expect(hits.find((hit) => hit.value === 'Blonskr')?.category).toBe('community');
     expect(hits.find((hit) => hit.value === 'tapeout.work')?.category).toBe('community');
     expect(hits.find((hit) => hit.value === '1.888')?.type).toBe('tape');
     expect(hits.find((hit) => hit.value === '282.732/tapeid')?.category).toBe('community');
 
     const proposal = renderProposal(hits, current);
     expect(proposal).toContain('does not write YAML');
-    expect(proposal).toContain('= keep official domain tapeout.net');
-    expect(proposal).toContain('! review domain tapehub.ai');
-    const officialPaste = proposal.split('# --- paste into registry/official.yaml')[1] ?? '';
-    const officialOnly = officialPaste.split('# --- paste into registry/community.yaml')[0] ?? '';
-    expect(officialOnly).not.toContain('tapehub.ai');
-    expect(officialOnly).toContain('Blonskr');
+    expect(proposal).toContain('Nothing here is official');
+    expect(proposal).not.toContain('paste into registry/official.yaml');
+    expect(proposal).toContain('! review domain tapeout.net: registry says official, tapeout.link section');
+    expect(proposal).toContain('= keep community domain tapehub.ai');
+    const communityPaste = proposal.split('# --- paste into registry/community.yaml')[1] ?? '';
+    expect(communityPaste).toContain('Blonskr');
+    expect(communityPaste).not.toContain('tapeout.net');
     expect(proposal).toContain('value: "1.888"');
   });
 });

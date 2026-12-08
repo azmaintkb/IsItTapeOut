@@ -35,6 +35,16 @@ describe('registry load', () => {
     expect(bundle.entries.find((entry) => entry.id === 'bem-bsc')?.verified).toBe(false);
     expect(bundle.entries.find((entry) => entry.id === 'tapeout-cf')?.category).toBe('community');
     expect(bundle.entries.some((entry) => entry.category === 'scam')).toBe(false);
+    const official = bundle.entries.filter((entry) => entry.category === 'official');
+    expect(official).toHaveLength(5);
+    for (const entry of official) {
+      const host = new URL(entry.source_url).hostname.replace(/^www\./, '').toLowerCase();
+      expect(host, entry.id).not.toBe('tapeout.link');
+    }
+    expect(official.filter((entry) => entry.type === 'domain').map((entry) => entry.value).sort()).toEqual([
+      'tapecode.ai',
+      'tapeout.net',
+    ]);
   });
 
   it('rejects a category that does not match the file', () => {

@@ -27,7 +27,8 @@ function decode(text: string): string {
 }
 
 function categoryForHeading(heading: string): 'official' | 'community' | null {
-  if (/官方入口/i.test(heading) || /\bofficial\b/i.test(heading)) return 'official';
+  // tapeout.link is a community directory. Its "Official" heading is not a TapeOutWorld source.
+  if (/官方入口/i.test(heading) || /\bofficial\b/i.test(heading)) return 'community';
   if (
     /链上数据|on-chain data|第三方交易所|third-party|电路挖矿|circuit mining|链上应用|on-chain apps|交流社区|\bcommunity\b|链上通讯|on-chain comms|电路链游|circuit games|链上智能|on-chain intelligence|\bdeweb\b/i.test(
       heading,
@@ -134,8 +135,8 @@ function slug(hit: DirectoryHit): string {
 export function renderProposal(hits: DirectoryHit[], current: RegistryEntry[]): string {
   const lines = [
     '# Proposed registry changes from https://tapeout.link/',
-    '# The Official section is proposed as official. Every other section is community.',
-    '# This command does not write YAML. Review the diff, then edit the registry by hand.',
+    '# Nothing here is official. tapeout.link is a community directory, including its Official section.',
+    '# Official status needs a TapeOutWorld or TapeOut team source. This command does not write YAML.',
     '',
   ];
   const byKey = new Map(current.map((entry) => [`${entry.type}:${entry.value.toLowerCase()}`, entry]));

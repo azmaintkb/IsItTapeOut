@@ -164,7 +164,7 @@ export const samples: Sample[] = [
   {
     input: 'https://1-2-382.tapekit.org/',
     lang: 'en',
-    note: 'Numeric TapeKit gateway. Not the official apex, even if TapeIndex has a note',
+    note: 'Numeric TapeKit gateway. Not the tapekit.org community row, even if TapeIndex has a note',
     verdict: 'unrelated',
     lookalike: false,
   },

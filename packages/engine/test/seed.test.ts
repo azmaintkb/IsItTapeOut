@@ -52,7 +52,8 @@ describe('seed registry', () => {
     expect(formatVerdict(verify('@BruceBlue', registry), { lang: 'en', channel: 'x' })).toContain('Community Foundation');
     expect(verify('https://tape-out.com', registry).lookalike).toBe(false);
     expect(verify('https://en.wikipedia.org/wiki/Tape-out', registry).lookalike).toBe(false);
-    expect(verify('https://tapekit.org', registry).verdict).toBe('official');
+    expect(verify('https://tapeout.link', registry).verdict).toBe('community');
+    expect(verify('https://tapekit.org', registry).verdict).toBe('community');
     expect(verify('https://1-2-382.tapekit.org/', registry).verdict).not.toBe('official');
     expect(verify('tape://1.888.tape', registry).verdict).toBe('community');
     expect(verify('tape://282.732.tape', registry).verdict).toBe('unrelated');

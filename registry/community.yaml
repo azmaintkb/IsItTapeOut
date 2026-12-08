@@ -6,11 +6,32 @@
 # - tapeoutscan.io uses the TapeOutScan name, but tapeout.link lists TapeOutScan
 #   at tapeoutexplorer.com. Confirm before adding tapeoutscan.io.
 # - Other Dune dashboards: add the full dune.com/<user>/<slug> path, never dune.com.
-# - hashport.ai and tapehub.ai: run `pnpm import:tapeout-link` and review the
-#   Official section before moving anything into official.yaml.
+# - hashport.ai and tapehub.ai: run `pnpm import:tapeout-link` and review.
+#   A tapeout.link listing is never an official source. Official status needs a
+#   TapeOutWorld or TapeOut team source.
 # - tapelens.xyz, tapestar.org, and GatePilot (tapeout.vibedegens.com) are on the
 #   ecosystem map and are not seeded yet.
 entries:
+  - id: tapeout-link
+    type: domain
+    value: tapeout.link
+    name: "TapeOut ecosystem guide (tapeout.link)"
+    category: community
+    source_url: https://tapeout.link/guide/ecosystem
+    added: "2026-12-08"
+    verified: true
+    notes: "Community-run ecosystem guide and directory. Not listed by TapeOutWorld, whose post says to trust only tapeout.net and tapecode.ai. Reclassified from official on 2026-12-08."
+
+  - id: tapekit-org
+    type: domain
+    value: tapekit.org
+    name: TapeKit
+    category: community
+    source_url: https://tapeout.link/guide/ecosystem
+    added: "2026-12-08"
+    verified: false
+    notes: "Public tape:// gateway. Only the community guide tapeout.link calls it official; TapeOutWorld's post does not list it. Reclassified from official on 2026-12-08 pending an official source."
+
   - id: tapeout-work
     type: domain
     value: tapeout.work

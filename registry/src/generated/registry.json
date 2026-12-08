@@ -1157,18 +1157,18 @@
       "source_url": "https://x.com/TapeOutWorld/status/2120202576293425288",
       "added": "2026-12-08",
       "verified": true,
-      "notes": "Official TapeCode app builder."
+      "notes": "Official TapeCode app builder. Named with tapeout.net in the TapeOutWorld post."
     },
     {
       "id": "tapekit-org",
       "type": "domain",
       "value": "tapekit.org",
       "name": "TapeKit",
-      "category": "official",
-      "source_url": "https://x.com/TapeOutWorld/status/2120202576293425288",
+      "category": "community",
+      "source_url": "https://tapeout.link/guide/ecosystem",
       "added": "2026-12-08",
-      "verified": true,
-      "notes": "Public tape:// gateway. Also listed as official on tapeout.link/guide/ecosystem."
+      "verified": false,
+      "notes": "Public tape:// gateway. Only the community guide tapeout.link calls it official; TapeOutWorld's post does not list it. Reclassified from official on 2026-12-08 pending an official source."
     },
     {
       "id": "tapeout-build",
@@ -1207,12 +1207,12 @@
       "id": "tapeout-link",
       "type": "domain",
       "value": "tapeout.link",
-      "name": "TapeOut Registry",
-      "category": "official",
-      "source_url": "https://x.com/TapeOutWorld/status/2120202576293425288",
+      "name": "TapeOut ecosystem guide (tapeout.link)",
+      "category": "community",
+      "source_url": "https://tapeout.link/guide/ecosystem",
       "added": "2026-12-08",
       "verified": true,
-      "notes": "Official ecosystem registry and guide."
+      "notes": "Community-run ecosystem guide and directory. Not listed by TapeOutWorld, whose post says to trust only tapeout.net and tapecode.ai. Reclassified from official on 2026-12-08."
     },
     {
       "id": "tapeout-market",
@@ -1234,7 +1234,7 @@
       "source_url": "https://x.com/TapeOutWorld/status/2120202576293425288",
       "added": "2026-12-08",
       "verified": true,
-      "notes": "Official TapeOut site."
+      "notes": "Official TapeOut site. The TapeOutWorld post says to trust only this site and tapecode.ai."
     },
     {
       "id": "tapeout-pro",

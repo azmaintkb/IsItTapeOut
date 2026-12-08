@@ -158,11 +158,11 @@ Shared hosts are why Dune is a path. `https://dune.com` is unrelated. The listed
 
 Handles from the community seating chart [Who Sits Where](https://towfikul.github.io/who-sits-where/) are in the registry too. `@Blonskr` is official as the TapeOut founder. Foundation members and Core Supporter affiliates are community, never official. Refresh proposals with `pnpm import:who-sits-where` (or `--html page.html`). The command only prints a diff.
 
-`tape://` addresses are a fourth input, for example `tape://282.732.tape`, `tape://1.2.382`, and `#4246@0`. A numeric TapeKit host such as `https://1-2-382.tapekit.org/` is the same kind of address. It is not treated as the official `tapekit.org` site. Only the apex gateway is official. A DeWeb container is official or community only when its own row says so.
+`tape://` addresses are a fourth input, for example `tape://282.732.tape`, `tape://1.2.382`, and `#4246@0`. A numeric TapeKit host such as `https://1-2-382.tapekit.org/` is the same kind of address. It is not the `tapekit.org` row. That apex is a community gateway, not an official site. A DeWeb container is official or community only when its own row says so.
 
 ### Importing tapeout.link
 
-https://tapeout.link/ is the directory @TapeOutWorld points at. Its **Official** section is the only source this tool will propose as `official`. Every other section, including DeWeb, is proposed as `community`, with `source_url: https://tapeout.link/`.
+https://tapeout.link/ is a community-run ecosystem guide. It is not an official source, including the section it labels Official. `pnpm import:tapeout-link` proposes every row as `community`, with `source_url: https://tapeout.link/`. Official status needs a TapeOutWorld or TapeOut team source, such as https://x.com/TapeOutWorld/status/2120202576293425288.
 
 ```bash
 pnpm import:tapeout-link
@@ -177,7 +177,7 @@ TapeIndex is a community signal, not a source of official rows. See `registry/TA
 
 ### Seed decisions
 
-Official, cited to [this TapeOutWorld post](https://x.com/TapeOutWorld/status/2120202576293425288): `tapeout.net`, `tapekit.org`, `tapecode.ai`, `tapeout.link`, and `@TapeOutWorld`. The BEM BSC contract `0x5ce033B2bFCa3Af30b3e8C8457DeaF776A8b695a` is official with `verified: false` until someone confirms it on BscScan.
+Official, cited to [this TapeOutWorld post](https://x.com/TapeOutWorld/status/2120202576293425288), which says to trust only two entries: `tapeout.net`, `tapecode.ai`, and `@TapeOutWorld`. `@Blonskr` is official as the founder. The BEM BSC contract `0x5ce033B2bFCa3Af30b3e8C8457DeaF776A8b695a` is official with `verified: false` until someone confirms it on BscScan. `tapeout.link` is a community guide, and `tapekit.org` is a community gateway that only that guide calls official.
 
 Two names from the brief are community, not official:
 

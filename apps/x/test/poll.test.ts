@@ -363,7 +363,7 @@ describe('pollOnce', () => {
     const line = logs[0] ?? '';
     expect(line).toContain('tapeout . io');
     expect(line).toContain('LOOKALIKE');
-    expect(line).toContain('tapeout . link');
+    expect(line).toContain('tapeout . net');
     expect(line).not.toContain('TapeOutWorld');
     expect(line).not.toContain('Blonskr');
     expect(line).not.toContain('Source:');
