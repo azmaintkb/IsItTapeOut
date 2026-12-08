@@ -1,0 +1,175 @@
+{
+  "source": "https://github.com/mdmosfikur6630-spec/tapeindex/blob/main/packages/engine/src/seed.js",
+  "kind": "tapeindex-seed",
+  "note": "Published TapeIndex V1 seed. This is not a live Merkle snapshot. It must never change a TapeVerify verdict to official.",
+  "records": [
+    {
+      "id": "tapeout",
+      "title": "TapeOut Protocol",
+      "address": "https://tapeout.net/",
+      "verdict": "verified",
+      "note": "Official TapeOut protocol client and core contracts across BNB Chain & X Layer.",
+      "evidenceUrl": "https://github.com/mdmosfikur6630-spec/tapeindex/blob/main/packages/engine/src/seed.js"
+    },
+    {
+      "id": "taperelay",
+      "title": "TapeRelay",
+      "address": "tape://1.2.0",
+      "verdict": "verified",
+      "note": "Official XIP decentralized file & messaging layer with client-side SHA-256 verification.",
+      "evidenceUrl": "https://github.com/mdmosfikur6630-spec/tapeindex/blob/main/packages/engine/src/seed.js"
+    },
+    {
+      "id": "tapekit",
+      "title": "TapeKit",
+      "address": "https://github.com/TapeOutProtocol/TapeKit",
+      "verdict": "verified",
+      "note": "Official open-source DeWEB browser kernel under MIT license.",
+      "evidenceUrl": "https://github.com/mdmosfikur6630-spec/tapeindex/blob/main/packages/engine/src/seed.js"
+    },
+    {
+      "id": "tapedeck",
+      "title": "TapeDeck",
+      "address": "https://gettapedeck.com/",
+      "verdict": "verified",
+      "note": "Active desktop DeWEB browser with client-side verification and pre-sign simulation.",
+      "evidenceUrl": "https://github.com/mdmosfikur6630-spec/tapeindex/blob/main/packages/engine/src/seed.js"
+    },
+    {
+      "id": "tapedb",
+      "title": "TapeDB",
+      "address": "https://mdmosfikur6630-spec.github.io/tapedb/",
+      "verdict": "verified",
+      "note": "MIT open-source database middleware powering TapeIndex with 13/13 passing CI tests.",
+      "evidenceUrl": "https://github.com/mdmosfikur6630-spec/tapeindex/blob/main/packages/engine/src/seed.js"
+    },
+    {
+      "id": "tapeout-link",
+      "title": "TapeOut.link",
+      "address": "https://tapeout.link/",
+      "verdict": "verified",
+      "note": "Primary community ecosystem navigation hub and DeWEB directory.",
+      "evidenceUrl": "https://github.com/mdmosfikur6630-spec/tapeindex/blob/main/packages/engine/src/seed.js"
+    },
+    {
+      "id": "tape4fun",
+      "title": "Tape4Fun",
+      "address": "https://tape4fun.com/",
+      "verdict": "verified",
+      "note": "Transparent community reference with independent risk and availability tracking.",
+      "evidenceUrl": "https://github.com/mdmosfikur6630-spec/tapeindex/blob/main/packages/engine/src/seed.js"
+    },
+    {
+      "id": "tapecode",
+      "title": "TapeCode.ai",
+      "address": "https://tapecode.ai/",
+      "verdict": "verified",
+      "note": "Core ecosystem AI builder integrated inside TapeDeck.",
+      "evidenceUrl": "https://github.com/mdmosfikur6630-spec/tapeindex/blob/main/packages/engine/src/seed.js"
+    },
+    {
+      "id": "tapehub",
+      "title": "TapeHub",
+      "address": "https://tapehub.ai/",
+      "verdict": "verified",
+      "note": "Official Proof of Design fair-launch platform integrated with TapeFour.",
+      "evidenceUrl": "https://github.com/mdmosfikur6630-spec/tapeindex/blob/main/packages/engine/src/seed.js"
+    },
+    {
+      "id": "forgeout",
+      "title": "ForgeOut",
+      "address": "https://6-2-272.tapekit.org/",
+      "verdict": "verified",
+      "note": "Open-source circuit optimizer with verified FabX wins and transparent limits disclosure.",
+      "evidenceUrl": "https://github.com/mdmosfikur6630-spec/tapeindex/blob/main/packages/engine/src/seed.js"
+    },
+    {
+      "id": "tapepool",
+      "title": "TapePool",
+      "address": "https://1-2-382.tapekit.org/",
+      "verdict": "verified",
+      "note": "Live on X Layer mainnet with an on-chain DeWEB mirror at 1-2-382.tapekit.org.",
+      "evidenceUrl": "https://github.com/mdmosfikur6630-spec/tapeindex/blob/main/packages/engine/src/seed.js"
+    },
+    {
+      "id": "youtape",
+      "title": "YouTape",
+      "address": "https://1-2-416.tapekit.org/",
+      "verdict": "verified",
+      "note": "Open-source TapeRelay media showcase (github.com/xiaozhanyangx/OpenYouTape).",
+      "evidenceUrl": "https://github.com/mdmosfikur6630-spec/tapeindex/blob/main/packages/engine/src/seed.js"
+    },
+    {
+      "id": "tapestry",
+      "title": "TapeStry",
+      "address": "https://11648-0.tapekit.org/",
+      "verdict": "verified",
+      "note": "Live on-chain DeWEB social frontend at #11648@0.",
+      "evidenceUrl": "https://github.com/mdmosfikur6630-spec/tapeindex/blob/main/packages/engine/src/seed.js"
+    },
+    {
+      "id": "tapekey",
+      "title": "TapeKey",
+      "address": "https://tapekey.org/",
+      "verdict": "verified",
+      "note": "Useful security primitive supporting BSC, X Layer, and Base container delegation.",
+      "evidenceUrl": "https://github.com/mdmosfikur6630-spec/tapeindex/blob/main/packages/engine/src/seed.js"
+    },
+    {
+      "id": "tapeflow",
+      "title": "TapeFlow",
+      "address": "https://tapeflow.world/",
+      "verdict": "verified",
+      "note": "Live X Layer payment interface using on-chain circuit policy rules.",
+      "evidenceUrl": "https://github.com/mdmosfikur6630-spec/tapeindex/blob/main/packages/engine/src/seed.js"
+    },
+    {
+      "id": "dolphin-radar",
+      "title": "Dolphin Radar (海豚Radar)",
+      "address": "https://11-2-4.tapekit.org/",
+      "verdict": "verified",
+      "note": "Live DeWEB security monitoring dashboard hosted at 11-2-4.tapekit.org.",
+      "evidenceUrl": "https://github.com/mdmosfikur6630-spec/tapeindex/blob/main/packages/engine/src/seed.js"
+    },
+    {
+      "id": "chipet",
+      "title": "Chipet (芯宠)",
+      "address": "https://chipet.web3book.io/",
+      "verdict": "verified",
+      "note": "Active TapeOut Accelerate circuit game with free core gameplay and Circuit Studio.",
+      "evidenceUrl": "https://github.com/mdmosfikur6630-spec/tapeindex/blob/main/packages/engine/src/seed.js"
+    },
+    {
+      "id": "snapvault",
+      "title": "SnapVault",
+      "address": "https://10-2-6.tapekit.org/",
+      "verdict": "verified",
+      "note": "Hosted in X Layer DeWEB container 10-2-6.tapekit.org.",
+      "evidenceUrl": "https://github.com/mdmosfikur6630-spec/tapeindex/blob/main/packages/engine/src/seed.js"
+    },
+    {
+      "id": "tapeout-audit",
+      "title": "TapeOut Audit",
+      "address": "https://arindam5294.github.io/tapeout-audit/",
+      "verdict": "verified",
+      "note": "Independent multi-RPC verification tool with signed audit methodology.",
+      "evidenceUrl": "https://github.com/mdmosfikur6630-spec/tapeindex/blob/main/packages/engine/src/seed.js"
+    },
+    {
+      "id": "tapefoundry",
+      "title": "TapeFoundry",
+      "address": "https://tapefoundry.xyz/",
+      "verdict": "risk",
+      "note": "Risk record (2026-11-06): official website unavailable (ERR_CONNECTION_CLOSED) and X account missing.",
+      "evidenceUrl": "https://github.com/mdmosfikur6630-spec/tapeindex/blob/main/packages/engine/src/seed.js"
+    },
+    {
+      "id": "taperobot",
+      "title": "TapeRobot",
+      "address": "https://x.com/TapeRobot_bsc",
+      "verdict": "risk",
+      "note": "Risk record (2026-10-25): domain parked and original X account missing; suspected abandoned.",
+      "evidenceUrl": "https://github.com/mdmosfikur6630-spec/tapeindex/blob/main/packages/engine/src/seed.js"
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+packages:
+  - registry
+  - packages/*
+  - apps/*

@@ -1,0 +1,6 @@
+# Known scams. category must be "scam".
+# Leave entries empty until there is a real source URL for a confirmed scam.
+# Shape of a row (do not paste this as a live entry):
+#   id, type (domain|x_handle|contract), value, name, category: scam,
+#   source_url (https), added (YYYY-MM-DD), verified, notes.
+entries: []

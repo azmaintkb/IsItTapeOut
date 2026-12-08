@@ -1,0 +1,63 @@
+# Official TapeOut entries. category must be "official".
+# Source for the sites is the TapeOutWorld post named by the project brief.
+# Subdomains of these domains are reported as official.
+entries:
+  - id: tapeout-net
+    type: domain
+    value: tapeout.net
+    name: TapeOut
+    category: official
+    source_url: https://x.com/TapeOutWorld/status/2120202576293425288
+    added: "2026-12-08"
+    verified: true
+    notes: Official TapeOut site.
+
+  - id: tapekit-org
+    type: domain
+    value: tapekit.org
+    name: TapeKit
+    category: official
+    source_url: https://x.com/TapeOutWorld/status/2120202576293425288
+    added: "2026-12-08"
+    verified: true
+    notes: Public tape:// gateway. Also listed as official on tapeout.link/guide/ecosystem.
+
+  - id: tapecode-ai
+    type: domain
+    value: tapecode.ai
+    name: TapeCode
+    category: official
+    source_url: https://x.com/TapeOutWorld/status/2120202576293425288
+    added: "2026-12-08"
+    verified: true
+    notes: Official TapeCode app builder.
+
+  - id: tapeout-link
+    type: domain
+    value: tapeout.link
+    name: TapeOut Registry
+    category: official
+    source_url: https://x.com/TapeOutWorld/status/2120202576293425288
+    added: "2026-12-08"
+    verified: true
+    notes: Official ecosystem registry and guide.
+
+  - id: tapeout-world
+    type: x_handle
+    value: TapeOutWorld
+    name: TapeOut
+    category: official
+    source_url: https://x.com/TapeOutWorld
+    added: "2026-12-08"
+    verified: true
+    notes: Official TapeOut account on X.
+
+  - id: bem-bsc
+    type: contract
+    value: "0x5ce033B2bFCa3Af30b3e8C8457DeaF776A8b695a"
+    name: BEM (BSC)
+    category: official
+    source_url: https://bscscan.com/address/0x5ce033B2bFCa3Af30b3e8C8457DeaF776A8b695a
+    added: "2026-12-08"
+    verified: false
+    notes: BEM on BNB Smart Chain. Confirm the contract on BscScan before treating this row as settled.

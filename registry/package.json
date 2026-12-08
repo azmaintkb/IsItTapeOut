@@ -1,0 +1,27 @@
+{
+  "name": "@tapeverify/registry",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "compile": "tsx src/build.ts",
+    "build": "tsx src/build.ts && tsc -p tsconfig.json && mkdir -p dist/generated && cp src/generated/registry.json dist/generated/registry.json && cp src/tapeindex-seed.json dist/tapeindex-seed.json",
+    "sign": "tsx src/sign-cli.ts"
+  },
+  "dependencies": {
+    "@tapeverify/engine": "workspace:*",
+    "yaml": "^2.8.0",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.21",
+    "tsx": "^4.20.3",
+    "typescript": "^5.8.3"
+  }
+}

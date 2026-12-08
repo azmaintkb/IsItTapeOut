@@ -1,0 +1,207 @@
+import { registry } from '@tapeverify/registry';
+import { expandTweetText } from '@tapeverify/x';
+import { describe, expect, it } from 'vitest';
+import { RateLimitError } from '../src/errors.js';
+import { pollOnce } from '../src/poll.js';
+import { emptyXState, type Mention, type XClient } from '../src/types.js';
+
+function client(mentions: Mention[], reply: (id: string, text: string) => Promise<void> | void): XClient & { replies: string[] } {
+  const replies: string[] = [];
+  return {
+    replies,
+    async listMentions() {
+      return mentions;
+    },
+    async reply(id, text) {
+      replies.push(`${id}:${text}`);
+      await reply(id, text);
+    },
+  };
+}
+
+describe('expandTweetText', () => {
+  it('replaces t.co links with the expanded url', () => {
+    expect(expandTweetText('see https://t.co/abc', [{ url: 'https://t.co/abc', expanded_url: 'https://tape0ut.net' }])).toBe(
+      'see https://tape0ut.net',
+    );
+  });
+});
+
+describe('pollOnce', () => {
+  const mention: Mention = {
+    id: '200',
+    authorId: '7',
+    text: '@TapeVerify is this one safe?',
+    referencedText: 'https://tape0ut.net',
+  };
+
+  it('dry-run logs a verdict from the parent post and does not post', async () => {
+    const logs: string[] = [];
+    const api = client([mention], () => {
+      throw new Error('should not post');
+    });
+    const state = emptyXState();
+    const first = await pollOnce({
+      client: api,
+      state,
+      registry,
+      botUserId: '1',
+      botUsername: 'TapeVerify',
+      dryRun: true,
+      log: (line) => logs.push(line),
+    });
+    expect(first.replied).toBe(1);
+    expect(api.replies).toEqual([]);
+    expect(logs[0]).toContain('LOOKALIKE');
+    expect(logs[0]).toContain('tape0ut . net');
+    expect(logs[0]).not.toMatch(/https?:\/\//);
+    expect(logs[0]).toContain('Source:');
+    const posted = logs[0]?.replace(/^dry-run reply to \d+: /, '') ?? '';
+    expect([...posted].length).toBeLessThanOrEqual(280);
+    expect(state.sinceId).toBe('200');
+
+    const second = await pollOnce({
+      client: api,
+      state,
+      registry,
+      botUserId: '1',
+      botUsername: 'TapeVerify',
+      dryRun: true,
+      log: (line) => logs.push(line),
+    });
+    expect(second.replied).toBe(0);
+    expect(logs).toHaveLength(1);
+  });
+
+  it('posts one reply under the limit when not in dry-run', async () => {
+    const api = client([mention], () => undefined);
+    api.listMentions = async () => [
+      {
+        id: '300',
+        authorId: '7',
+        text: expandTweetText('@TapeVerify https://t.co/abc', [{ url: 'https://t.co/abc', expanded_url: 'https://tapeout.net' }]),
+      },
+    ];
+    const state = emptyXState();
+    await pollOnce({
+      client: api,
+      state,
+      registry,
+      botUserId: '1',
+      botUsername: 'TapeVerify',
+      dryRun: false,
+    });
+    expect(api.replies).toHaveLength(1);
+    const text = api.replies[0]?.split(':').slice(1).join(':') ?? '';
+    expect(text).toContain('OFFICIAL');
+    expect(text).not.toMatch(/https?:\/\//);
+    expect(text).not.toMatch(/[a-z0-9-]\.[a-z]{2,}/i);
+    expect(text).toContain('Source:');
+    expect([...text].length).toBeLessThanOrEqual(280);
+  });
+
+  it('includes a real URL only when links are opted in', async () => {
+    const api = client(
+      [{ id: '310', authorId: '7', text: '@TapeVerify https://tapeout.net' }],
+      () => undefined,
+    );
+    const state = emptyXState();
+    await pollOnce({
+      client: api,
+      state,
+      registry,
+      botUserId: '1',
+      botUsername: 'TapeVerify',
+      dryRun: false,
+      includeLinks: true,
+    });
+    expect(api.replies[0]).toMatch(/https:\/\/x\.com\/TapeOutWorld/);
+    expect(state.spentUsd).toBeCloseTo(0.201, 5);
+  });
+
+  it('does not reply to a post that did not @mention the bot', async () => {
+    const api = client([{ id: '320', authorId: '7', text: 'https://tape0ut.net', referencedText: '@TapeVerify' }], () => {
+      throw new Error('should not post');
+    });
+    const state = emptyXState();
+    const result = await pollOnce({
+      client: api,
+      state,
+      registry,
+      botUserId: '1',
+      botUsername: 'TapeVerify',
+      dryRun: false,
+    });
+    expect(result.replied).toBe(0);
+    expect(api.replies).toEqual([]);
+    expect(state.sinceId).toBe('320');
+  });
+
+  it('stops posting once the daily cap is reached and does not read again', async () => {
+    const calls: number[] = [];
+    const api = client([{ id: '330', authorId: '7', text: '@TapeVerify https://tapeout.net' }], () => undefined);
+    api.listMentions = async () => {
+      calls.push(1);
+      return [{ id: '330', authorId: '7', text: '@TapeVerify https://tapeout.net' }];
+    };
+    const state = emptyXState();
+    const first = await pollOnce({
+      client: api,
+      state,
+      registry,
+      botUserId: '1',
+      botUsername: 'TapeVerify',
+      dryRun: false,
+      dailySpendCapUsd: 0.001,
+    });
+    expect(first.replied).toBe(0);
+    expect(first.paused).toBe(true);
+    expect(api.replies).toEqual([]);
+    expect(state.sinceId).toBeUndefined();
+    const second = await pollOnce({
+      client: api,
+      state,
+      registry,
+      botUserId: '1',
+      botUsername: 'TapeVerify',
+      dryRun: false,
+      dailySpendCapUsd: 0.001,
+    });
+    expect(second.paused).toBe(true);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('stops on a rate limit without advancing past the failed post', async () => {
+    const api = client([{ id: '400', authorId: '7', text: '@TapeVerify https://tapeout.net' }], () => {
+      throw new RateLimitError(Date.now() + 10_000);
+    });
+    const state = emptyXState();
+    await expect(
+      pollOnce({
+        client: api,
+        state,
+        registry,
+        botUserId: '1',
+        botUsername: 'TapeVerify',
+        dryRun: false,
+      }),
+    ).rejects.toBeInstanceOf(RateLimitError);
+    expect(state.sinceId).toBeUndefined();
+    expect(state.repliedIds).toEqual([]);
+  });
+
+  it('ignores its own posts', async () => {
+    const api = client([{ id: '500', authorId: '1', text: 'https://tape0ut.net' }], () => undefined);
+    const state = emptyXState();
+    const result = await pollOnce({
+      client: api,
+      state,
+      registry,
+      botUserId: '1',
+      dryRun: false,
+    });
+    expect(result.replied).toBe(0);
+    expect(api.replies).toEqual([]);
+    expect(state.sinceId).toBe('500');
+  });
+});

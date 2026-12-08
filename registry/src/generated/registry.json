@@ -1,0 +1,258 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "id": "app-tapepool",
+      "type": "domain",
+      "value": "app.tapepool.io",
+      "name": "TapePool",
+      "category": "community",
+      "source_url": "https://tapepool.io/",
+      "added": "2026-12-08",
+      "verified": true,
+      "notes": "TapePool lending dApp for miners. Third-party, not the TapeOut core team. The brief listed this host as official; classified as community."
+    },
+    {
+      "id": "bem-bsc",
+      "type": "contract",
+      "value": "0x5ce033B2bFCa3Af30b3e8C8457DeaF776A8b695a",
+      "name": "BEM (BSC)",
+      "category": "official",
+      "source_url": "https://bscscan.com/address/0x5ce033B2bFCa3Af30b3e8C8457DeaF776A8b695a",
+      "added": "2026-12-08",
+      "verified": false,
+      "notes": "BEM on BNB Smart Chain. Confirm the contract on BscScan before treating this row as settled."
+    },
+    {
+      "id": "dune-tapeout-mining",
+      "type": "domain",
+      "value": "dune.com/ekonomeest/tapeout-mining-intelligence",
+      "name": "TapeOut Mining Intelligence",
+      "category": "community",
+      "source_url": "https://dune.com/ekonomeest/tapeout-mining-intelligence",
+      "added": "2026-12-08",
+      "verified": true,
+      "notes": "One community Dune dashboard. dune.com itself is not a TapeOut site."
+    },
+    {
+      "id": "gateray",
+      "type": "domain",
+      "value": "mdmosfikur6630-spec.github.io/gateray",
+      "name": "GateRay",
+      "category": "community",
+      "source_url": "https://github.com/mdmosfikur6630-spec/gateray",
+      "added": "2026-12-08",
+      "verified": false,
+      "notes": "Third-party TAP-02 decompiler. Only the /gateray path on this GitHub Pages host is listed."
+    },
+    {
+      "id": "tape-pool-x",
+      "type": "x_handle",
+      "value": "Tape_Pool",
+      "name": "TapePool",
+      "category": "community",
+      "source_url": "https://x.com/Tape_Pool",
+      "added": "2026-12-08",
+      "verified": false,
+      "notes": "Account that announced app.tapepool.io. Confirm it is still operated by TapePool."
+    },
+    {
+      "id": "tapecode-ai",
+      "type": "domain",
+      "value": "tapecode.ai",
+      "name": "TapeCode",
+      "category": "official",
+      "source_url": "https://x.com/TapeOutWorld/status/2120202576293425288",
+      "added": "2026-12-08",
+      "verified": true,
+      "notes": "Official TapeCode app builder."
+    },
+    {
+      "id": "tapekit-org",
+      "type": "domain",
+      "value": "tapekit.org",
+      "name": "TapeKit",
+      "category": "official",
+      "source_url": "https://x.com/TapeOutWorld/status/2120202576293425288",
+      "added": "2026-12-08",
+      "verified": true,
+      "notes": "Public tape:// gateway. Also listed as official on tapeout.link/guide/ecosystem."
+    },
+    {
+      "id": "tapeout-build",
+      "type": "domain",
+      "value": "tapeout.build",
+      "name": "tapeout.build",
+      "category": "community",
+      "source_url": "https://tapeout.link/guide/ecosystem",
+      "added": "2026-12-08",
+      "verified": false,
+      "notes": "Circuit and hashrate tool listed on the ecosystem map. Reconfirm the site."
+    },
+    {
+      "id": "tapeout-cf",
+      "type": "x_handle",
+      "value": "TapeOutCF",
+      "name": "TapeOut Community Foundation",
+      "category": "community",
+      "source_url": "https://tapeout.foundation/",
+      "added": "2026-12-08",
+      "verified": true,
+      "notes": "Independent community foundation. Its site says it does not control or represent the protocol. The brief listed this handle as official; classified as community because of that statement."
+    },
+    {
+      "id": "tapeout-foundation",
+      "type": "domain",
+      "value": "tapeout.foundation",
+      "name": "TapeOut Community Foundation",
+      "category": "community",
+      "source_url": "https://tapeout.foundation/",
+      "added": "2026-12-08",
+      "verified": true,
+      "notes": "Site of @TapeOutCF. Registered so the tapeout name on .foundation is not flagged as a typosquat of tapeout.net."
+    },
+    {
+      "id": "tapeout-link",
+      "type": "domain",
+      "value": "tapeout.link",
+      "name": "TapeOut Registry",
+      "category": "official",
+      "source_url": "https://x.com/TapeOutWorld/status/2120202576293425288",
+      "added": "2026-12-08",
+      "verified": true,
+      "notes": "Official ecosystem registry and guide."
+    },
+    {
+      "id": "tapeout-market",
+      "type": "domain",
+      "value": "tapeout.market",
+      "name": "TapeOut Market",
+      "category": "community",
+      "source_url": "https://tapeout.link/guide/ecosystem",
+      "added": "2026-12-08",
+      "verified": false,
+      "notes": "Third-party market listed on the ecosystem map. Reconfirm the site."
+    },
+    {
+      "id": "tapeout-net",
+      "type": "domain",
+      "value": "tapeout.net",
+      "name": "TapeOut",
+      "category": "official",
+      "source_url": "https://x.com/TapeOutWorld/status/2120202576293425288",
+      "added": "2026-12-08",
+      "verified": true,
+      "notes": "Official TapeOut site."
+    },
+    {
+      "id": "tapeout-pro",
+      "type": "domain",
+      "value": "tapeout.pro",
+      "name": "tapeout.pro",
+      "category": "community",
+      "source_url": "https://tapeout.pro/",
+      "added": "2026-12-08",
+      "verified": true,
+      "notes": "Independent circuit verifier. Listed on the ecosystem map as tapeout.pro/verifier."
+    },
+    {
+      "id": "tapeout-space",
+      "type": "domain",
+      "value": "tapeout.space",
+      "name": "tapeout.space",
+      "category": "community",
+      "source_url": "https://tapeout.link/guide/ecosystem",
+      "added": "2026-12-08",
+      "verified": false,
+      "notes": "DeWEB map listed on the ecosystem map. Reconfirm the site."
+    },
+    {
+      "id": "tapeout-vip",
+      "type": "domain",
+      "value": "tapeout.vip",
+      "name": "tapeout.vip",
+      "category": "community",
+      "source_url": "https://tapeout.link/guide/ecosystem",
+      "added": "2026-12-08",
+      "verified": false,
+      "notes": "Third-party dashboard listed on the ecosystem map. Included so tapeout.vip is not flagged as a typosquat. Reconfirm the site."
+    },
+    {
+      "id": "tapeout-work",
+      "type": "domain",
+      "value": "tapeout.work",
+      "name": "tapeout.work",
+      "category": "community",
+      "source_url": "https://tapeout.link/guide/ecosystem",
+      "added": "2026-12-08",
+      "verified": true,
+      "notes": "Public TapeOut protocol data terminal listed on the ecosystem map."
+    },
+    {
+      "id": "tapeout-world",
+      "type": "x_handle",
+      "value": "TapeOutWorld",
+      "name": "TapeOut",
+      "category": "official",
+      "source_url": "https://x.com/TapeOutWorld",
+      "added": "2026-12-08",
+      "verified": true,
+      "notes": "Official TapeOut account on X."
+    },
+    {
+      "id": "tapeoutscan",
+      "type": "domain",
+      "value": "tapeoutexplorer.com",
+      "name": "TapeOutScan",
+      "category": "community",
+      "source_url": "https://tapeout.link/guide/ecosystem",
+      "added": "2026-12-08",
+      "verified": true,
+      "notes": "Public data explorer. The ecosystem map lists TapeOutScan at this domain."
+    },
+    {
+      "id": "tapepool-io",
+      "type": "domain",
+      "value": "tapepool.io",
+      "name": "TapePool",
+      "category": "community",
+      "source_url": "https://tapepool.io/",
+      "added": "2026-12-08",
+      "verified": true,
+      "notes": "TapePool marketing site for the app.tapepool.io dApp."
+    },
+    {
+      "id": "tapewatch",
+      "type": "domain",
+      "value": "tapewatch-xlayer-website.vercel.app",
+      "name": "TapeWatch",
+      "category": "community",
+      "source_url": "https://github.com/sumitkr121003/tapewatch-xlayer",
+      "added": "2026-12-08",
+      "verified": false,
+      "notes": "Hackathon prototype for X Layer circuit monitoring. The landing page says the hosted app is not deployed."
+    },
+    {
+      "id": "tapqq",
+      "type": "tape",
+      "value": "1.888",
+      "name": "TAPQQ",
+      "category": "community",
+      "source_url": "https://tapeout.link/",
+      "added": "2026-12-08",
+      "verified": false,
+      "notes": "DeWeb TapeSend client listed on tapeout.link as tape://1.888.tape. Not reviewed beyond that listing."
+    },
+    {
+      "id": "usezhen-xyz",
+      "type": "domain",
+      "value": "usezhen.xyz",
+      "name": "Zhen",
+      "category": "community",
+      "source_url": "https://usezhen.xyz/",
+      "added": "2026-12-08",
+      "verified": true,
+      "notes": "Circuit copy checker for TapeOut on X Layer. The site describes itself; tapeout.link also mentions Zhen."
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "name": "tapeverify",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Check whether a website or X account is official, community-run, or unrelated to TapeOut.",
+  "type": "module",
+  "packageManager": "pnpm@10.33.4",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "registry:build": "pnpm --filter @tapeverify/engine run build && pnpm --filter @tapeverify/registry run compile",
+    "import:tapeout-link": "tsx scripts/import-tapeout-link.ts",
+    "tapeindex:snapshot": "tsx scripts/tapeindex-snapshot.ts",
+    "build": "pnpm -r --filter '@tapeverify/*' run build",
+    "test": "pnpm registry:build && vitest run",
+    "demo": "pnpm build && node apps/runner/dist/demo.js",
+    "dev": "pnpm build && node apps/runner/dist/main.js",
+    "start": "node apps/runner/dist/main.js"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.21",
+    "tsx": "^4.20.3",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4"
+  }
+}

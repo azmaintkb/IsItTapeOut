@@ -1,0 +1,215 @@
+# TapeVerify
+
+TapeVerify tells the TapeOut / BEM community (BNB Smart Chain and X Layer) whether a website, an X account, or a contract is **official**, a known **community** project, or **unrelated**. A lookalike warning is added when an unrelated name imitates an official one.
+
+It runs as one bot on Telegram and one bot on X. Both use the same registry and the same wording.
+
+## Verdicts
+
+| Verdict | Meaning |
+| --- | --- |
+| `official` | Run by the TapeOut team. Subdomains of an official domain count as official. |
+| `community` | A known community project. Not the TapeOut team. |
+| `unrelated` | Not in the registry. This is not, by itself, a scam verdict. |
+| `scam` | Listed in `registry/known-scams.yaml`. |
+
+`lookalike` is a flag on top of `unrelated`. It fires for homoglyphs, punycode/IDN, a one-character brand typo, an adjacent letter swap, a same-name different TLD (`tapeout.com`), an official domain buried in another host (`tapeout.net.evil.com`), a username decoy (`https://tapeout.net@evil.com`), and X handles such as `@TapeOutWorId` or `@TapeOutWorld_`.
+
+"Tape out" is a normal chip-design term. `tape-out.com`, a Wikipedia article about tape-out, and the word in a sentence are **not** lookalikes. Ordinary near-words such as `takeout.com` and `tapout.net` are not flagged either. Detection compares against official registry rows only, and only with those narrow rules.
+
+Every registry row has an `https` source URL. Replies include it. Rows with `verified: false` are shown as unverified: open the source before trusting them.
+
+## Why one Node process
+
+Telegram long-polling and the X mention poll are both outbound loops. One Node process runs both. There is no public URL, TLS certificate, or webhook.
+
+X replies need OAuth 1.0a signatures. `twitter-api-v2` does that in Node. `since_id`, dedupe, language, and group auto-check live in a small JSON directory on disk.
+
+Cloudflare Workers would split this into a webhook, a cron trigger, and KV, and would still need a hand-rolled OAuth signer. A community bot that answers in seconds does not need that. A small VPS or any Docker host is enough, and `pnpm dev` is the same entrypoint as production.
+
+## Layout
+
+```
+packages/engine     pure TypeScript: normalize, registry lookup, lookalikes, wording
+registry            YAML source, zod check, JSON bundle, optional Ed25519 sign
+apps/telegram       grammY bot
+apps/x              X API v2 mention poller
+apps/runner         one process for both bots, plus the demo
+```
+
+The engine does no file or network I/O. Apps pass in the compiled registry.
+
+## Local setup
+
+Node 22 or newer and pnpm 10.
+
+```bash
+pnpm install
+pnpm test
+pnpm build
+pnpm demo
+cp .env.example .env
+pnpm dev
+```
+
+`pnpm demo` prints sample verdicts and exits. `pnpm dev` builds and starts the bots. With no tokens, or with `DRY_RUN=1`, it does not call Telegram or X. It prints one dry-run X reply, then reads lines from the terminal (`/verify`, `/official`, `/help`, `/lang zh`, `/quit`).
+
+## Telegram
+
+1. In Telegram, open [@BotFather](https://t.me/BotFather).
+2. `/newbot`, pick a display name and a username. Copy the token into `TELEGRAM_BOT_TOKEN`.
+3. `/setdescription` and `/setabouttext` so people know the bot only classifies links.
+4. For group auto-check, `/setprivacy` → **Disable**. Otherwise the bot only sees commands and @mentions, and cannot scan ordinary messages.
+5. Add the bot to a group. An admin runs `/autocheck on`. The bot then replies only when a message contains an unrelated lookalike or a known scam. `/autocheck off` stops that. Default is off.
+6. Commands: `/verify` (alias `/check`), `/official`, `/help`, `/lang zh` or `/lang en`. A message with Chinese characters is answered in 简体 until `/lang` pins a language.
+
+Telegram-only mode: set `TELEGRAM_BOT_TOKEN` and leave every `X_*` variable empty. Do not set `DRY_RUN=1`. The process starts Telegram long polling and logs `X disabled`. It does not open an X client and it does not drop into the dry-run terminal. `DRY_RUN=1`, or a missing token, is what selects that terminal.
+
+## X
+
+Create a developer app for the **bot account** (the account that will post replies).
+
+1. In the [X developer portal](https://developer.x.com/), create a Project and an App inside it.
+2. Under User authentication settings, enable **OAuth 1.0a**.
+3. Set app permissions to **Read and write**. If you change permissions later, regenerate the access token. Tokens minted before the change stay read-only.
+4. Put the keys in `.env`:
+   - `X_API_KEY` / `X_API_SECRET` — consumer key and secret
+   - `X_ACCESS_TOKEN` / `X_ACCESS_SECRET` — the bot account's user tokens
+   - `X_BEARER_TOKEN` — optional. When set, mention reads try the bearer token first and fall back to the user token on 401/403. Replies always use the user token.
+   - `X_BOT_USER_ID` — optional numeric id. If empty, the bot calls `GET /2/users/me`.
+   - `X_BOT_USERNAME` — optional, without `@`. If empty, it is taken from `users/me`. Mentions of this handle are not verified as a target.
+5. The app has to belong to the bot account. Owned reads of `GET /2/users/:id/mentions` are priced that way; a reply is posted only with the bot's user token.
+6. The poller runs every 2 minutes (`X_POLL_INTERVAL_MS`, default `120000`). It loads mentions newer than `since_id`, and it replies only when the author of that post @mentioned the bot. X rejects other programmatic replies. URLs and @handles are still read from the summoning post and the post it replies to. Already-answered ids are skipped. State is `DATA_DIR/x-state.json`. On HTTP 429 it sleeps until the rate-limit reset.
+7. Replies do **not** contain URLs unless `X_INCLUDE_LINKS=1`. A source is cited as plain text with the dots broken, for example `Source: tapeout . link Official list`, so X does not linkify it. Telegram replies still include the real link.
+8. `X_DAILY_SPEND_CAP_USD` defaults to `1`. The poller adds $0.001 for each mention it reads and $0.010 for each link-free reply ($0.20 if links are on). At the cap it stops reading and posting until the next UTC day. Spend is kept in the same state file.
+9. `DRY_RUN=1` logs the reply and the estimated price and does not post, even if credentials are present.
+
+### What X costs
+
+Prices below are the pay-per-use figures on docs.x.com as checked in December 2026. An empty poll returns no posts, so it is not charged. Each post in the mentions response is an owned read.
+
+| Action | Price |
+| --- | --- |
+| `GET /2/users/{id}/mentions`, per post returned | $0.001 |
+| Reply that does not contain a URL | $0.010 |
+| Post or reply that contains a URL | $0.200 |
+
+One answered summon with the default (no links) is about **$0.011**. The same reply with `X_INCLUDE_LINKS=1` is about **$0.201**.
+
+| Summons a day | Link-free, per month | With links, per month |
+| --- | --- | --- |
+| 10 | about $3.30 | about $60 |
+| 50 | about $16.50 | about $300 |
+
+The default $1 daily cap stops posting after roughly 90 link-free replies. If that cap is hit every day the month is about $30, which is the ceiling rather than the expected bill. A quiet bot that answers a handful of mentions stays near the $3 end. Turning links on is what makes the bill jump.
+
+## Registry
+
+Edit YAML, then rebuild the bundle the bots load:
+
+```bash
+pnpm registry:build
+```
+
+`pnpm test` and `pnpm build` do this themselves. Files:
+
+| File | `category` |
+| --- | --- |
+| `registry/official.yaml` | `official` |
+| `registry/community.yaml` | `community` |
+| `registry/known-scams.yaml` | `scam` |
+
+A row looks like this:
+
+```yaml
+- id: example-tool
+  type: domain          # domain | x_handle | contract
+  value: example.org    # host, host/path, handle without @, or 0x address
+  name: Example
+  category: community   # must match the file
+  source_url: https://example.org/about
+  added: "2026-12-08"
+  verified: false
+  notes: One line on why this row exists.
+```
+
+Rules the build enforces:
+
+- `id` is unique kebab-case. `type` + `value` is unique.
+- `source_url` is `https`.
+- `verified` defaults to true. Use `false` when the row is not settled. The reply says so.
+- Domains are a host, or a host plus a path when the host is shared (`dune.com/...`, a GitHub Pages path). Do not list `dune.com` or `github.io` by themselves.
+- X handles have no `@`. Contracts are `0x` plus 40 hex digits.
+- A path row matches only that path. A host row matches the host and its subdomains. The longest match wins.
+
+Shared hosts are why Dune is a path. `https://dune.com` is unrelated. The listed dashboard is community.
+
+`tape://` addresses are a fourth input, for example `tape://282.732.tape`, `tape://1.2.382`, and `#4246@0`. A numeric TapeKit host such as `https://1-2-382.tapekit.org/` is the same kind of address. It is not treated as the official `tapekit.org` site. Only the apex gateway is official. A DeWeb container is official or community only when its own row says so.
+
+### Importing tapeout.link
+
+https://tapeout.link/ is the directory @TapeOutWorld points at. Its **Official** section is the only source this tool will propose as `official`. Every other section, including DeWeb, is proposed as `community`, with `source_url: https://tapeout.link/`.
+
+```bash
+pnpm import:tapeout-link
+pnpm import:tapeout-link -- --html page.html
+```
+
+The command prints a review diff and does not write the YAML. The site is behind Cloudflare, so a server often gets HTTP 403. Save the page in a browser and pass `--html`. Headings it understands: 官方入口 Official, On-chain Data, Third-party Exchanges, Circuit Mining, On-chain Apps, Community, On-chain Comms, Circuit Games, On-chain Intelligence, and DeWeb.
+
+### TapeIndex
+
+TapeIndex is a community signal, not a source of official rows. See `registry/TAPEINDEX.md`. Replies can add `TapeIndex curators say: …` plus the evidence link. A Verified note does not upgrade an unlisted site to official. The live Merkle log is exported from the browser; `pnpm tapeindex:snapshot -- file.json` only reports whether a saved export is readable.
+
+### Seed decisions
+
+Official, cited to [this TapeOutWorld post](https://x.com/TapeOutWorld/status/2120202576293425288): `tapeout.net`, `tapekit.org`, `tapecode.ai`, `tapeout.link`, and `@TapeOutWorld`. The BEM BSC contract `0x5ce033B2bFCa3Af30b3e8C8457DeaF776A8b695a` is official with `verified: false` until someone confirms it on BscScan.
+
+Two names from the brief are community, not official:
+
+- `@TapeOutCF` and `tapeout.foundation` are the TapeOut Community Foundation. [Their site](https://tapeout.foundation/) says they do not control or represent the protocol.
+- `app.tapepool.io` and `tapepool.io` are TapePool, a third-party lending app. [tapepool.io](https://tapepool.io/) describes it as a lending pool for miners, not a TapeOut team site.
+
+Calling either official would tell people a foundation or a lending app is the team. Move the row to `official.yaml` if the team decides otherwise.
+
+Community rows that were checked against a live page or the [ecosystem map](https://tapeout.link/guide/ecosystem): tapeout.work, usezhen.xyz, tapeout.pro, TapeOutScan at tapeoutexplorer.com, GateRay, TapeWatch, and one Dune dashboard. `tapeout.vip`, `tapeout.market`, `tapeout.build`, and `tapeout.space` are on that map with `verified: false`, so a real `tapeout.*` site is not called a typosquat of `tapeout.net`. GateRay and TapeWatch are `verified: false`. `tapeoutscan.io` is **not** listed: the ecosystem map puts TapeOutScan at tapeoutexplorer.com. See the TODOs in `community.yaml`.
+
+### Signing
+
+The JSON bundle is unsigned unless you opt in. `registry/SIGNING.md` covers the Ed25519 key, `pnpm --filter @tapeverify/registry sign`, and `REGISTRY_PUBLIC_KEY_FILE` to refuse a tampered bundle on startup. Signing shows who published the file. It does not make a row true. The source URL does that.
+
+## Deploy
+
+```bash
+cp .env.example .env
+# fill in tokens, set DRY_RUN=0
+docker compose up -d --build
+```
+
+The container runs `node apps/runner/dist/main.js` as a non-root user. Registry state and bot state sit in the `tapeverify-data` volume at `/data`. The process opens no inbound port.
+
+To smoke-test the image without posting, set `DRY_RUN=1` in `.env`. It will drop into the terminal reader, which is awkward under compose; use `pnpm demo` on the host for that, and use compose for the live tokens.
+
+## Credentials to go live
+
+Takib needs to put these in `.env` (or the host's secret store). Do not commit them.
+
+| Variable | Required | What it is |
+| --- | --- | --- |
+| `TELEGRAM_BOT_TOKEN` | yes, for Telegram | BotFather token |
+| `X_API_KEY` | yes, for X | OAuth 1.0a consumer key |
+| `X_API_SECRET` | yes, for X | OAuth 1.0a consumer secret |
+| `X_ACCESS_TOKEN` | yes, for X | Bot account access token, read and write |
+| `X_ACCESS_SECRET` | yes, for X | Bot account access token secret |
+| `X_BEARER_TOKEN` | no | App-only read token. User tokens are used when this is empty or rejected |
+| `X_BOT_USER_ID` | no | Filled from `GET /2/users/me` when empty |
+| `X_BOT_USERNAME` | no | Filled from `users/me` when empty |
+| `DRY_RUN` | no | `1` logs replies and does not connect |
+| `DATA_DIR` | no | Defaults to `./data` |
+| `X_POLL_INTERVAL_MS` | no | Defaults to 120000 (2 minutes) |
+| `X_INCLUDE_LINKS` | no | `1` puts real URLs in X replies. Each of those posts costs $0.20. Default is off |
+| `X_DAILY_SPEND_CAP_USD` | no | Defaults to 1. Posting stops for the UTC day once estimated spend hits it |
+| `REGISTRY_SIGNING_KEY_FILE` | no | Only for publishing a signed bundle |
+| `REGISTRY_PUBLIC_KEY_FILE` | no | Only to refuse an unsigned or bad bundle at startup |
+
+X also needs a developer app whose plan can read mentions and post tweets, with OAuth 1.0a set to read and write, and the bot added nowhere special beyond owning those tokens. Telegram needs privacy mode off only if group auto-check should see every link.

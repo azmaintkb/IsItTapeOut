@@ -1,0 +1,36 @@
+import type { XState } from './types.js';
+
+/** Pay-per-use prices checked against docs.x.com in December 2026. */
+export const MENTION_READ_USD = 0.001;
+export const REPLY_USD = 0.01;
+export const URL_REPLY_USD = 0.2;
+export const DEFAULT_DAILY_CAP_USD = 1;
+export const DEFAULT_POLL_INTERVAL_MS = 120_000;
+
+export function utcDay(now = new Date()): string {
+  return now.toISOString().slice(0, 10);
+}
+
+export function rollSpend(state: XState, now = new Date()): void {
+  const day = utcDay(now);
+  if (state.spendDate !== day) {
+    state.spendDate = day;
+    state.spentUsd = 0;
+  }
+  if (state.spentUsd == null || Number.isNaN(state.spentUsd)) state.spentUsd = 0;
+}
+
+export function replyCostUsd(text: string): number {
+  return textHasUrl(text) ? URL_REPLY_USD : REPLY_USD;
+}
+
+export function textHasUrl(text: string): boolean {
+  return /https?:\/\//i.test(text) || /\bwww\./i.test(text) || /[a-z0-9-]\.[a-z0-9-]/i.test(text);
+}
+
+export function isSummoned(text: string, botUsername: string | undefined): boolean {
+  const name = botUsername?.replace(/^@/, '').trim();
+  if (!name) return false;
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(^|[^\\w])@${escaped}\\b`, 'i').test(text);
+}
