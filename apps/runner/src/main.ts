@@ -14,7 +14,7 @@ import {
 } from '@tapeverify/engine';
 import { registry, tapeIndexSeed, verifyBytes } from '@tapeverify/registry';
 import { createBot, fileStore } from '@tapeverify/telegram';
-import { createXClient, credentialsFromEnv, DEFAULT_DAILY_CAP_USD, DEFAULT_POLL_INTERVAL_MS, emptyXState, ensureOAuth2Fresh, hasXCredentials, loadXState, pollOnce, RateLimitError, refreshNeedsReauth, saveXState, usesOAuth2 } from '@tapeverify/x';
+import { createXClient, credentialsFromEnv, DEFAULT_DAILY_CAP_USD, DEFAULT_POLL_INTERVAL_MS, emptyXState, ensureOAuth2Fresh, hasXCredentials, loadXState, parseNameList, pollOnce, RateLimitError, refreshNeedsReauth, saveXState, usesOAuth2 } from '@tapeverify/x';
 import dotenv from 'dotenv';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -224,7 +224,11 @@ async function runXSession(reportHealthy: () => void): Promise<void> {
   const interval = Number(process.env.X_POLL_INTERVAL_MS ?? DEFAULT_POLL_INTERVAL_MS);
   const includeLinks = process.env.X_INCLUDE_LINKS === '1';
   const dailySpendCapUsd = Number(process.env.X_DAILY_SPEND_CAP_USD ?? DEFAULT_DAILY_CAP_USD);
+  const minAccountAgeDays = Number(process.env.X_MIN_ACCOUNT_AGE_DAYS ?? 7);
+  const minFollowers = Number(process.env.X_MIN_FOLLOWERS ?? 1);
   const username = process.env.X_BOT_USERNAME || created.username;
+  const allowUsernames = parseNameList(process.env.X_ALLOW_USERNAMES);
+  if (allowUsernames.length === 0) allowUsernames.push('lloyd_survives');
   console.log(
     `X poller started in ${xDryRun ? 'dry-run' : 'live'} mode for user ${created.botUserId}; every ${interval}ms; links ${includeLinks ? 'on ($0.20/post)' : 'off'}; daily cap $${dailySpendCapUsd}`,
   );
@@ -240,6 +244,11 @@ async function runXSession(reportHealthy: () => void): Promise<void> {
         dryRun: xDryRun,
         includeLinks,
         dailySpendCapUsd: Number.isFinite(dailySpendCapUsd) ? dailySpendCapUsd : DEFAULT_DAILY_CAP_USD,
+        minAccountAgeDays: Number.isFinite(minAccountAgeDays) ? minAccountAgeDays : 7,
+        minFollowers: Number.isFinite(minFollowers) ? minFollowers : 1,
+        allowUsernames,
+        mutedUsernames: parseNameList(process.env.X_MUTED_USERNAMES),
+        muteFile: path.join(dataDir, 'x-muted.txt'),
         log: (line) => console.log(line),
         persist: (next) => saveXState(stateFile, next),
       });

@@ -16,6 +16,12 @@ export function loadXState(file: string): XState {
               Object.entries(parsed.authorCounts).filter((entry): entry is [string, number] => typeof entry[1] === 'number'),
             )
           : {},
+      answeredTargets: Array.isArray(parsed.answeredTargets)
+        ? parsed.answeredTargets.filter(
+            (row): row is { key: string; at: number } =>
+              !!row && typeof row.key === 'string' && typeof row.at === 'number' && Number.isFinite(row.at),
+          )
+        : [],
     };
   } catch {
     return emptyXState();
@@ -31,5 +37,6 @@ export function saveXState(file: string, state: XState): void {
   if (state.sinceId) body.sinceId = state.sinceId;
   if (state.spendDate) body.spendDate = state.spendDate;
   if (state.authorCounts && Object.keys(state.authorCounts).length > 0) body.authorCounts = state.authorCounts;
+  if (state.answeredTargets && state.answeredTargets.length > 0) body.answeredTargets = state.answeredTargets;
   writeFileSync(file, `${JSON.stringify(body, null, 2)}\n`);
 }

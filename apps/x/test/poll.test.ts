@@ -335,6 +335,133 @@ describe('pollOnce', () => {
     expect(seen).toEqual(['', '1']);
   });
 
+  it('skips a repeated target without another reply, then answers again after 24h', async () => {
+    let clock = new Date('2026-12-08T00:00:00.000Z');
+    const batches: Mention[][] = [
+      [{ id: '1', authorId: '7', text: '@TapeVerify is this legit?', referencedText: 'https://tapeout.net', referencedPostId: '555' }],
+      [{ id: '2', authorId: '8', text: '@TapeVerify ?', referencedText: 'https://tapeout.net', referencedPostId: '555' }],
+      [{ id: '3', authorId: '8', text: '@TapeVerify again', referencedText: 'https://tapeout.net', referencedPostId: '555' }],
+    ];
+    const api = client([], () => undefined);
+    let call = 0;
+    api.listMentions = async () => batches[call++] ?? [];
+    const logs: string[] = [];
+    const state = emptyXState();
+    await pollOnce({
+      client: api,
+      state,
+      registry,
+      botUserId: '1',
+      botUsername: 'TapeVerify',
+      dryRun: true,
+      now: () => clock,
+      log: (line) => logs.push(line),
+    });
+    await pollOnce({
+      client: api,
+      state,
+      registry,
+      botUserId: '1',
+      botUsername: 'TapeVerify',
+      dryRun: true,
+      now: () => clock,
+      log: (line) => logs.push(line),
+    });
+    expect(logs.some((line) => line.startsWith('dry-run reply to 1:'))).toBe(true);
+    expect(logs).toContain('skip 2: already answered 555');
+    expect(api.replies).toEqual([]);
+    expect(state.spentUsd).toBeCloseTo(0.002, 5);
+    clock = new Date(clock.getTime() + 25 * 60 * 60 * 1000);
+    await pollOnce({
+      client: api,
+      state,
+      registry,
+      botUserId: '1',
+      botUsername: 'TapeVerify',
+      dryRun: true,
+      now: () => clock,
+      log: (line) => logs.push(line),
+    });
+    expect(logs.some((line) => line.startsWith('dry-run reply to 3:'))).toBe(true);
+  });
+
+  it('skips the same conversation and candidate set within 24h', async () => {
+    const mentions: Mention[] = [
+      { id: '10', authorId: '7', conversationId: '1000', text: '@TapeVerify tapeout.io' },
+      { id: '11', authorId: '8', conversationId: '1000', text: '@TapeVerify tapeout.io' },
+    ];
+    const api = client(mentions, () => undefined);
+    const logs: string[] = [];
+    const state = emptyXState();
+    await pollOnce({
+      client: api,
+      state,
+      registry,
+      botUserId: '1',
+      botUsername: 'TapeVerify',
+      dryRun: true,
+      log: (line) => logs.push(line),
+    });
+    expect(logs.filter((line) => line.startsWith('dry-run reply'))).toHaveLength(1);
+    expect(logs.some((line) => line.startsWith('skip 11: already answered 1000 '))).toBe(true);
+    expect(api.replies).toEqual([]);
+  });
+
+  it('skips only accounts that are both new and empty, and lets the allowlist through', async () => {
+    const now = new Date('2026-12-08T00:00:00.000Z');
+    const young = '2026-12-07T00:00:00.000Z';
+    const old = '2026-01-01T00:00:00.000Z';
+    const mentions: Mention[] = [
+      { id: '21', authorId: 'a', authorUsername: 'newbie', authorCreatedAt: young, authorFollowers: 0, authorExpanded: true, text: '@TapeVerify tapeout.net' },
+      { id: '22', authorId: 'b', authorUsername: 'hasfans', authorCreatedAt: young, authorFollowers: 3, authorExpanded: true, text: '@TapeVerify tapeout.net' },
+      { id: '23', authorId: 'c', authorUsername: 'oldempty', authorCreatedAt: old, authorFollowers: 0, authorExpanded: true, text: '@TapeVerify tapeout.net' },
+      { id: '24', authorId: 'd', authorUsername: 'Lloyd_Survives', authorCreatedAt: young, authorFollowers: 0, authorExpanded: true, text: '@TapeVerify tapeout.net' },
+    ];
+    const api = client(mentions, () => undefined);
+    const logs: string[] = [];
+    const state = emptyXState();
+    await pollOnce({
+      client: api,
+      state,
+      registry,
+      botUserId: '1',
+      botUsername: 'TapeVerify',
+      dryRun: true,
+      now: () => now,
+      log: (line) => logs.push(line),
+    });
+    expect(logs).toContain('skip 21: new/empty account');
+    expect(logs.filter((line) => line.startsWith('dry-run reply')).map((line) => line.slice('dry-run reply to '.length, line.indexOf(':')))).toEqual(['22', '23', '24']);
+    expect(api.replies).toEqual([]);
+    expect(state.spentUsd).toBeCloseTo(0.004 + 0.04, 5);
+  });
+
+  it('skips muted usernames and ids without posting', async () => {
+    const mentions: Mention[] = [
+      { id: '31', authorId: '9', authorUsername: 'Spammer', text: '@TapeVerify tapeout.net' },
+      { id: '32', authorId: '4242', text: '@TapeVerify tapeout.net' },
+    ];
+    const api = client(mentions, () => {
+      throw new Error('should not post');
+    });
+    const logs: string[] = [];
+    const state = emptyXState();
+    await pollOnce({
+      client: api,
+      state,
+      registry,
+      botUserId: '1',
+      botUsername: 'TapeVerify',
+      dryRun: false,
+      mutedUsernames: ['spammer', '4242'],
+      log: (line) => logs.push(line),
+    });
+    expect(logs).toEqual(['skip 31: muted', 'skip 32: muted']);
+    expect(api.replies).toEqual([]);
+    expect(state.spentUsd).toBeCloseTo(0.002, 5);
+    expect(state.authorCounts?.['9'] ?? 0).toBe(0);
+  });
+
   it('checks only tapeout.io when that is the summon, not the parent handles', async () => {
     const logs: string[] = [];
     const api = client(

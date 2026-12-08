@@ -2,6 +2,8 @@ import type { XState } from './types.js';
 
 /** Pay-per-use prices checked against docs.x.com in December 2026. */
 export const MENTION_READ_USD = 0.001;
+/** Standard user-read rate. Author objects from expansions=author_id are billed at this rate, not the owned-read rate. */
+export const USER_READ_USD = 0.01;
 export const REPLY_USD = 0.01;
 export const URL_REPLY_USD = 0.2;
 /** POST /2/oauth2/token is not an X usage charge. The mention and reply caps are unchanged. */
@@ -22,6 +24,10 @@ export function rollSpend(state: XState, now = new Date()): void {
   }
   if (!state.authorCounts) state.authorCounts = {};
   if (state.spentUsd == null || Number.isNaN(state.spentUsd)) state.spentUsd = 0;
+}
+
+export function readCostUsd(posts: number, authors: number): number {
+  return posts * MENTION_READ_USD + authors * USER_READ_USD;
 }
 
 export function replyCostUsd(text: string): number {

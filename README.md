@@ -91,8 +91,10 @@ Apps created on or after 1 December 2026 cannot use OAuth 1.0a user keys. Those 
 
 The app has to belong to the bot account. Owned reads of `GET /2/users/:id/mentions` are priced that way; a reply is posted only with the bot's user token.
 6. The poller runs every 2 minutes (`X_POLL_INTERVAL_MS`, default `120000`). It loads mentions newer than `since_id`, and it replies only when the author of that post @mentioned the bot. X rejects other programmatic replies. URLs and @handles are still read from the summoning post and the post it replies to. Already-answered ids are skipped. State is `DATA_DIR/x-state.json`. On HTTP 429 it sleeps until the rate-limit reset.
-7. Replies do **not** contain URLs unless `X_INCLUDE_LINKS=1`. A source is cited as plain text with the dots broken, for example `Source: tapeout . link Official list`, so X does not linkify it. Telegram replies still include the real link.
-8. `X_DAILY_SPEND_CAP_USD` defaults to `1`. The poller adds $0.001 for each mention it reads and $0.010 for each link-free reply ($0.20 if links are on). At the cap it stops reading and posting until the next UTC day. Spend is kept in the same state file. A dry-run poll still counts the read, because X charges for it, and does not add the reply.
+7. Replies do **not** contain URLs unless `X_INCLUDE_LINKS=1`. Dots in hostnames are broken so X does not linkify them, and handles are written with a full-width ＠ so they do not notify anyone. Telegram replies still include the real source link.
+8. `X_DAILY_SPEND_CAP_USD` defaults to `1`. The poller adds $0.001 for each mention post it reads, $0.010 for each author object returned with that read, and $0.010 for each link-free reply ($0.20 if links are on). At the cap it stops reading and posting until the next UTC day. Spend is kept in the same state file. A dry-run poll still counts the read, because X charges for it, and does not add the reply. A skipped summon does not add a reply charge.
+9. The same target is answered at most once per 24 hours. If the summon itself names a site or handle, the key is its conversation id plus that normalized set. If it does not, the key is the parent or quoted post id. A repeat logs `skip <id>: already answered <target>`.
+10. An author is skipped with `skip <id>: new/empty account` only when the account is younger than `X_MIN_ACCOUNT_AGE_DAYS` (default 7) and has fewer than `X_MIN_FOLLOWERS` (default 1) followers. `X_ALLOW_USERNAMES` bypasses that check and defaults to `lloyd_survives`. `X_MUTED_USERNAMES` and `DATA_DIR/x-muted.txt` (one username or numeric id per line, `#` comments, re-read at most every 60 seconds) are skipped with `skip <id>: muted`. Each author still gets at most 5 replies per UTC day. There is no global hourly limit.
 9. `X_DRY_RUN` defaults to on. Unset, `1`, and `true` are dry-run. Only `0` or `false` posts. In dry-run the poller still authenticates, resolves `GET /2/users/me` when the id or username is empty, polls mentions, and composes the reply. It logs `dry-run reply to <tweet id>: <text>` and does not call `POST /2/tweets`. Startup logs `X mode: dry-run` or `X mode: live`. `since_id` still advances, so a mention logged in dry-run is not posted later. Telegram ignores `X_DRY_RUN`. `DRY_RUN=1` is unchanged: it skips Telegram and the X poller and opens the local terminal.
 
 ### What X costs
@@ -101,17 +103,18 @@ Prices below are the pay-per-use figures on docs.x.com as checked in December 20
 
 | Action | Price |
 | --- | --- |
-| `GET /2/users/{id}/mentions`, per post returned | $0.001 |
+| `GET /2/users/{id}/mentions`, per post returned (owned read) | $0.001 |
+| Author object from `expansions=author_id` on that call, per user | $0.010 |
 | Reply that does not contain a URL | $0.010 |
 | Post or reply that contains a URL | $0.200 |
 | `POST /2/oauth2/token` (refresh) | $0 |
 
-One answered summon with the default (no links) is about **$0.011**. The same reply with `X_INCLUDE_LINKS=1` is about **$0.201**.
+One answered summon with the default (no links) is about **$0.021**: the owned post, the author object, and the reply. The same reply with `X_INCLUDE_LINKS=1` is about **$0.211**. X may not bill the same user or post twice in one UTC day; the cap counts each object in the response so it stops on the high side.
 
 | Summons a day | Link-free, per month | With links, per month |
 | --- | --- | --- |
-| 10 | about $3.30 | about $60 |
-| 50 | about $16.50 | about $300 |
+| 10 | about $6.30 | about $63 |
+| 50 | about $31.50 | about $320 |
 
 The default $1 daily cap stops posting after roughly 90 link-free replies. If that cap is hit every day the month is about $30, which is the ceiling rather than the expected bill. A quiet bot that answers a handful of mentions stays near the $3 end. Turning links on is what makes the bill jump.
 
@@ -228,6 +231,10 @@ Takib needs to put these in `.env` (or the host's secret store). Do not commit t
 | `X_POLL_INTERVAL_MS` | no | Defaults to 120000 (2 minutes) |
 | `X_INCLUDE_LINKS` | no | `1` puts real URLs in X replies. Each of those posts costs $0.20. Default is off |
 | `X_DAILY_SPEND_CAP_USD` | no | Defaults to 1. Posting stops for the UTC day once estimated spend hits it |
+| `X_MIN_ACCOUNT_AGE_DAYS` | no | Default 7. Combined with the follower minimum; either alone still gets a reply |
+| `X_MIN_FOLLOWERS` | no | Default 1. Zero followers counts as empty |
+| `X_ALLOW_USERNAMES` | no | Bypass the new/empty check. Default `lloyd_survives` |
+| `X_MUTED_USERNAMES` | no | Usernames or ids to skip. `DATA_DIR/x-muted.txt` is read as well |
 | `REGISTRY_SIGNING_KEY_FILE` | no | Only for publishing a signed bundle |
 | `REGISTRY_PUBLIC_KEY_FILE` | no | Only to refuse an unsigned or bad bundle at startup |
 

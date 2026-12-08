@@ -90,32 +90,58 @@ interface ApiTweet {
   id: string;
   text?: string;
   author_id?: string;
+  conversation_id?: string;
   entities?: TweetV2['entities'];
   referenced_tweets?: Array<{ type: string; id: string }>;
 }
 
-function toMention(tweet: ApiTweet, included: Map<string, ApiTweet>): Mention {
-  const ref = tweet.referenced_tweets?.find((item) => item.type === 'replied_to');
-  const parent = ref ? included.get(ref.id) : undefined;
+interface ApiUser {
+  id: string;
+  username?: string;
+  created_at?: string;
+  public_metrics?: { followers_count?: number };
+}
+
+function parentRef(tweet: ApiTweet): { type: string; id: string } | undefined {
+  return (
+    tweet.referenced_tweets?.find((item) => item.type === 'replied_to') ??
+    tweet.referenced_tweets?.find((item) => item.type === 'quoted')
+  );
+}
+
+function toMention(tweet: ApiTweet, tweets: Map<string, ApiTweet>, users: Map<string, ApiUser>): Mention {
+  const ref = parentRef(tweet);
+  const parent = ref ? tweets.get(ref.id) : undefined;
+  const user = tweet.author_id ? users.get(tweet.author_id) : undefined;
   const mention: Mention = {
     id: tweet.id,
     authorId: tweet.author_id ?? '',
     text: expandTweetText(tweet.text ?? '', tweet.entities?.urls),
   };
+  if (tweet.conversation_id) mention.conversationId = tweet.conversation_id;
+  if (ref) mention.referencedPostId = ref.id;
   if (parent?.text) mention.referencedText = expandTweetText(parent.text, parent.entities?.urls);
+  if (user) {
+    mention.authorExpanded = true;
+    if (user.username) mention.authorUsername = user.username;
+    if (user.created_at) mention.authorCreatedAt = user.created_at;
+    if (typeof user.public_metrics?.followers_count === 'number') mention.authorFollowers = user.public_metrics.followers_count;
+  }
   return mention;
 }
 
 async function fetchMentionsOAuth1(api: TwitterApi, userId: string, sinceId?: string): Promise<Mention[]> {
   const params: TweetV2PaginableTimelineParams = {
     max_results: 10,
-    'tweet.fields': ['author_id', 'entities', 'referenced_tweets'],
-    expansions: ['referenced_tweets.id'],
+    'tweet.fields': ['author_id', 'conversation_id', 'entities', 'referenced_tweets'],
+    'user.fields': ['created_at', 'public_metrics'],
+    expansions: ['referenced_tweets.id', 'author_id'],
   };
   if (sinceId) params.since_id = sinceId;
   const page = await api.v2.userMentionTimeline(userId, params);
-  const included = new Map((page.includes?.tweets ?? []).map((tweet) => [tweet.id, tweet]));
-  return (page.tweets ?? []).map((tweet) => toMention(tweet, included));
+  const tweets = new Map((page.includes?.tweets ?? []).map((tweet) => [tweet.id, tweet]));
+  const users = new Map((page.includes?.users ?? []).map((user) => [user.id, user]));
+  return (page.tweets ?? []).map((tweet) => toMention(tweet, tweets, users));
 }
 
 async function createOAuth2Client(
@@ -143,16 +169,18 @@ async function createOAuth2Client(
     async listMentions(sinceId?: string) {
       const url = new URL(`${X_API_ORIGIN}/2/users/${botUserId}/mentions`);
       url.searchParams.set('max_results', '10');
-      url.searchParams.set('tweet.fields', 'author_id,entities,referenced_tweets');
-      url.searchParams.set('expansions', 'referenced_tweets.id');
+      url.searchParams.set('tweet.fields', 'author_id,conversation_id,entities,referenced_tweets');
+      url.searchParams.set('user.fields', 'created_at,public_metrics');
+      url.searchParams.set('expansions', 'referenced_tweets.id,author_id');
       if (sinceId) url.searchParams.set('since_id', sinceId);
-      const page = await readJson<{ data?: ApiTweet[]; includes?: { tweets?: ApiTweet[] } }>(url.toString());
-      const included = new Map((page.includes?.tweets ?? []).map((tweet) => [tweet.id, tweet]));
-      const mentions = (page.data ?? []).map((tweet) => toMention(tweet, included));
+      const page = await readJson<{ data?: ApiTweet[]; includes?: { tweets?: ApiTweet[]; users?: ApiUser[] } }>(url.toString());
+      const tweets = new Map((page.includes?.tweets ?? []).map((tweet) => [tweet.id, tweet]));
+      const users = new Map((page.includes?.users ?? []).map((user) => [user.id, user]));
+      const mentions = (page.data ?? []).map((tweet) => toMention(tweet, tweets, users));
       for (const mention of mentions) {
         if (mention.referencedText) continue;
         const source = page.data?.find((tweet) => tweet.id === mention.id);
-        const parentId = source?.referenced_tweets?.find((item) => item.type === 'replied_to')?.id;
+        const parentId = source ? parentRef(source)?.id : undefined;
         if (!parentId) continue;
         const lookup = await session.request(
           `${X_API_ORIGIN}/2/tweets/${parentId}?tweet.fields=author_id,entities`,
